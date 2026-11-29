@@ -16,6 +16,7 @@ public interface IQuestionService
     Task<(Question question, QuestionContent? content)> AddAsync(string userId, Question entity, QuestionContent? content, List<string> picturePaths, int subject, int grade);
     Task<(Question question, QuestionContent? content)?> GetAsync(Guid id);
     Task<bool> UpdateAsync(Question entity, QuestionContent? content, List<string>? picturePaths = null);
+    Task<bool> UpdateWithPicturesAsync(Question entity, QuestionContent? content, Func<Task<List<string>?>> getPicturePaths);
     Task<(List<QuestionWithContent> items, int totalPages, int totalCount)> SearchAsync(string? keyword, int? level, int? type, int subject, int grade, int page, int size);
     Task<List<QuestionWithContent>> GetByIdsAsync(List<Guid> ids);
     Task<bool> DeleteAsync(Guid id);
@@ -69,13 +70,45 @@ public class QuestionService : IQuestionService
         return (question, content);
     }
 
-    public async Task<bool> UpdateAsync(Question entity, QuestionContent? content, List<string>? picturePaths = null)
-    {
-        var existing = await _dbContext.Questions.FindAsync(entity.Id);
-        if (existing == null) return false;
+    public Task<bool> UpdateAsync(Question entity, QuestionContent? content, List<string>? picturePaths = null) =>
+        UpdateWithPicturesAsync(entity, content, () => Task.FromResult(picturePaths));
 
+    public Task<bool> UpdateWithPicturesAsync(Question entity, QuestionContent? content, Func<Task<List<string>?>> getPicturePaths) =>
+        KnowledgeReferences.ChangeAsync(_dbContext, entity.Id, [], () => ApplyEditAsync(entity, content, getPicturePaths));
+
+    private async Task<bool> ApplyEditAsync(Question entity, QuestionContent? content, Func<Task<List<string>?>> getPicturePaths)
+    {
+        // The caller may have edited a tracked entity. Read the persisted classification
+        // after taking the question lock shared with all binding changes.
+        var stored = await _dbContext.Questions.AsNoTracking().SingleOrDefaultAsync(q => q.Id == entity.Id);
+        if (stored == null) return false;
+        if (stored.Subject != entity.Subject || stored.Grade != entity.Grade)
+        {
+            var conflicts = await _dbContext.QuestionKnowledges
+                .Where(r => r.QuestionId == entity.Id)
+                .Select(r => r.Knowledge)
+                .Where(k => k.Subject != entity.Subject || k.Grade != entity.Grade)
+                .OrderBy(k => k.Id)
+                .Select(k => new ConflictingKnowledgePoint(k.Id, k.Name, k.Subject, k.Grade))
+                .ToListAsync();
+            if (conflicts.Count > 0)
+            {
+                // A caller can reuse entities returned by GetAsync. Discard their pending
+                // edits so a later SaveChanges in this scope cannot flush a rejected edit.
+                if (_dbContext.Entry(entity).State != EntityState.Detached)
+                    await _dbContext.Entry(entity).ReloadAsync();
+                if (content != null && _dbContext.Entry(content).State != EntityState.Detached)
+                    await _dbContext.Entry(content).ReloadAsync();
+                throw new QuestionClassificationConflict(conflicts);
+            }
+        }
+
+        var picturePaths = await getPicturePaths();
+        var existing = _dbContext.Questions.Local.FirstOrDefault(q => q.Id == entity.Id) ?? _dbContext.Attach(stored).Entity;
         existing.Level = entity.Level;
         existing.Type = entity.Type;
+        existing.Width = entity.Width;
+        existing.Height = entity.Height;
         existing.Grade = entity.Grade;
         existing.Subject = entity.Subject;
         existing.StudentId = entity.StudentId;

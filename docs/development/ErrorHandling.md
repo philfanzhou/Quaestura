@@ -69,9 +69,10 @@ registered in `src/Host/ServiceMantleComposition.cs`) into `application/problem+
   `QUAESTURA_*` code of the thrown domain exception, preserving the pre-migration code
   contract for callers.
 - `quaesturaValidationErrors` (extension field, validation failures only) carries the
-  developer-declared validation messages joined with `; `. No other exception content is ever
-  projected: exception messages of non-validation exceptions, stack traces, and type names
-  never appear in a response.
+  developer-declared validation messages joined with `; `.
+- `conflictingKnowledgePoints` accompanies a rejected question reclassification. Each item
+  contains only the bound point's ID, name, subject and grade. Exception messages of
+  non-validation exceptions, stack traces and type names never appear in a response.
 - Unmapped exceptions return the library's fixed safe 500: `errorCode`
   `http.internal_server_error`, `title` "An unexpected error occurred.". The legacy
   `QUAESTURA_INTERNAL_ERROR` value is retired; callers must not depend on any 500-path error
@@ -90,6 +91,7 @@ registered in `src/Host/ServiceMantleComposition.cs`) into `application/problem+
 | `404 Not Found` | Resource does not exist | `quaestura.entity_not_found` (+ projected `QUAESTURA_<RESOURCE>_NOT_FOUND`) | Question not found |
 | `409 Conflict` | Resource conflict | `quaestura.conflict` (+ projected duplicate code) | Duplicate creation |
 | `422 Unprocessable Entity` | Business precondition not met | `quaestura.business_precondition_failed` (+ projected precondition code) | Deleting a referenced knowledge point |
+| `422 Unprocessable Entity` | A proposed question classification conflicts with bound knowledge points | `quaestura.question_classification_conflict` | Moving a question to grade 8 with a grade 7 point still bound |
 | `500 Internal Server Error` | Internal service error | Declared domain failures: `quaestura.domain_error`; `InvalidOperationException`: `quaestura.invalid_operation`; anything unmapped: `http.internal_server_error` | Database exception, unhandled exception |
 | `503 Service Unavailable` | Login endpoint not configured | Explicit business JSON envelope (not the exception path) | Admin login without IdentityService configuration |
 
@@ -105,6 +107,7 @@ The domain exception types live in `src/Service/Middleware/DomainExceptions.cs`:
 | `ValidationException` (FluentValidation) | Parameter validation failed | 400 | `quaestura.validation_failed` | `QUAESTURA_VALIDATION_FAILED` (+ `quaesturaValidationErrors`) |
 | `InvalidOperationException` with "Image" in the message (thrown by `ImageValidationHelper`) | Invalid image upload | 400 | `quaestura.validation_invalid_image` | `QUAESTURA_VALIDATION_INVALID_IMAGE` (+ `quaesturaValidationErrors`) |
 | `BusinessPreconditionException` | Business precondition not met | 422 | `quaestura.business_precondition_failed` | the instance-level code (e.g. `QUAESTURA_TAG_REFERENCED`) |
+| `QuestionClassificationConflict` | Incompatible bound knowledge points | 422 | `quaestura.question_classification_conflict` | `QUAESTURA_QUESTION_CLASSIFICATION_CONFLICT` |
 | `ForbiddenException` | Insufficient role or failed ownership check | 403 | `quaestura.forbidden` | `QUAESTURA_FORBIDDEN` or `QUAESTURA_FORBIDDEN_NOT_OWNER` |
 | `DomainException` (base type thrown directly) with declared status 409 | Duplicate resource | 409 | `quaestura.conflict` | the instance-level code (e.g. `QUAESTURA_TAG_DUPLICATE`) |
 | `DomainException` (base type thrown directly) with declared status 500 | Declared failure | 500 | `quaestura.domain_error` | the instance-level code (e.g. `QUAESTURA_TAG_CREATE_FAILED`) |

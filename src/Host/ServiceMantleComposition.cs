@@ -15,6 +15,7 @@ using ServiceMantle.Database.PostgreSql;
 using ServiceMantle.Migration;
 using ServiceMantle.Persistence.Relational;
 using Quaestura.Database;
+using Quaestura.Domain.Services;
 using Quaestura.Host.Authentication;
 using Quaestura.Service.Middleware;
 using ServiceMantle;
@@ -28,8 +29,8 @@ namespace Quaestura.Host;
 /// The whitelisted Problem Details extension field names through which the Quaestura instance
 /// level error contract is projected. <c>quaesturaErrorCode</c> carries the original uppercase
 /// <c>QUAESTURA_*</c> code of the thrown domain exception; <c>quaesturaValidationErrors</c>
-/// carries the developer-declared validation messages joined for display. No other exception
-/// content is ever projected into a response.
+/// carries the developer-declared validation messages joined for display. Question classification
+/// conflicts additionally project the affected catalog points.
 /// </summary>
 public static class QuaesturaProblemDetailsExtensions
 {
@@ -118,6 +119,15 @@ public static class ServiceMantleComposition
                 {
                     [QuaesturaProblemDetailsExtensions.ErrorCodeFieldName] =
                         exception => exception.ErrorCode,
+                })
+            .AddExceptionMapping<QuestionClassificationConflict>(
+                StatusCodes.Status422UnprocessableEntity,
+                "quaestura.question_classification_conflict",
+                "Bound knowledge points conflict with the requested subject or grade.",
+                new Dictionary<string, Func<QuestionClassificationConflict, object?>>
+                {
+                    [QuaesturaProblemDetailsExtensions.ErrorCodeFieldName] = _ => "QUAESTURA_QUESTION_CLASSIFICATION_CONFLICT",
+                    ["conflictingKnowledgePoints"] = exception => exception.Points,
                 })
             .AddExceptionMapping<ForbiddenException>(
                 StatusCodes.Status403Forbidden,

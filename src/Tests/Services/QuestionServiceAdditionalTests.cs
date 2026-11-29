@@ -94,6 +94,26 @@ public class QuestionServiceAdditionalTests : TestBase
     }
 
     [Fact]
+    public async Task UpdateAsync_RejectedTrackedEditCannotBeSavedByALaterWrite()
+    {
+        var (question, content) = await _questionService.AddAsync("user", new Question(),
+            new QuestionContent { Content = "Original" }, [], 2, 7);
+        var point = new Knowledge { Name = "Angles", Subject = 2, Grade = 7, IsReferenced = true };
+        _dbContext.Add(new QuestionKnowledge { Question = question, Knowledge = point });
+        await _dbContext.SaveChangesAsync();
+        question.Grade = 8;
+        content!.Content = "Rejected";
+        await Assert.ThrowsAsync<QuestionClassificationConflict>(() => _questionService.UpdateAsync(question, content));
+
+        _dbContext.Add(new Knowledge { Name = "Other" });
+        await _dbContext.SaveChangesAsync();
+        _dbContext.ChangeTracker.Clear();
+        var saved = await _questionService.GetAsync(question.Id);
+        Assert.Equal(7, saved!.Value.question.Grade);
+        Assert.Equal("Original", saved.Value.content!.Content);
+    }
+
+    [Fact]
     public async Task UpdateAsync_WithPicturePaths_UpdatesPicturePaths()
     {
         var question = new Question { Subject = 1, Grade = 1 };

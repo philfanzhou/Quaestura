@@ -191,11 +191,6 @@ public static class QuestionEndpoints
                 pictureStreams.Add((stream, safeFileName, file.ContentType));
             }
 
-            // Upload to OSS
-            var uploadedPaths = pictureStreams.Count > 0
-                ? await ossService.UploadPicturesAsync(pictureStreams)
-                : new List<string>();
-
             var content = contentPayload == null
                 ? null
                 : new QuestionContent
@@ -205,44 +200,35 @@ public static class QuestionEndpoints
                     Analysis = contentPayload.Analysis,
                 };
 
+            var entity = new Question
+            {
+                Level = questionPayload.Level,
+                Type = questionPayload.Type,
+                Width = questionPayload.Width,
+                Height = questionPayload.Height,
+                Grade = grade,
+                Subject = subject,
+                StudentId = questionPayload.StudentId
+            };
             string resultId;
             if (questionId is Guid existingId)
             {
-                var existing = await service.GetAsync(existingId);
-                if (existing == null)
+                entity.Id = existingId;
+                var updated = await service.UpdateWithPicturesAsync(entity, content, async () =>
+                {
+                    if (pictureStreams.Count == 0) return null;
+                    var paths = await ossService.UploadPicturesAsync(pictureStreams);
+                    return paths.Count > 0 ? paths : null;
+                });
+                if (!updated)
                     throw new EntityNotFoundException("Question", questionPayload.Id!);
-
-                var entity = existing.Value.question;
-                entity.Level = questionPayload.Level;
-                entity.Type = questionPayload.Type;
-                entity.Width = questionPayload.Width;
-                entity.Height = questionPayload.Height;
-                entity.Grade = grade;
-                entity.Subject = subject;
-                entity.StudentId = questionPayload.StudentId;
-                entity.UpdatedAt = DateTimeOffset.UtcNow;
-
-                await service.UpdateAsync(entity, content,
-                    uploadedPaths.Count > 0 ? uploadedPaths : null);
                 resultId = entity.Id.ToString();
             }
             else
             {
-                var entity = new Question
-                {
-                    Id = Guid.NewGuid(),
-                    CreatedAt = DateTimeOffset.UtcNow,
-                    UpdatedAt = DateTimeOffset.UtcNow,
-                    Level = questionPayload.Level,
-                    Type = questionPayload.Type,
-                    Width = questionPayload.Width,
-                    Height = questionPayload.Height,
-                    UserId = userId,
-                    StudentId = questionPayload.StudentId,
-                    Subject = subject,
-                    Grade = grade,
-                };
-
+                var uploadedPaths = pictureStreams.Count > 0
+                    ? await ossService.UploadPicturesAsync(pictureStreams)
+                    : new List<string>();
                 var (created, _) = await service.AddAsync(
                     userId, entity, content, uploadedPaths, subject, grade);
                 resultId = created.Id.ToString();

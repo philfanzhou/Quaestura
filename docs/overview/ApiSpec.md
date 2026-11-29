@@ -56,8 +56,41 @@ A missing or invalid JWT → 401 Unauthorized (returned by the authentication mi
 
 - All ID fields are UUID strings (such as `00000000-0000-0000-0000-000000000001`)
 - All timestamps are ISO 8601 UTC strings (such as `2026-07-02T10:00:00.000Z`)
-- `subject` and `grade` are integers defined by the [`Quaestura.Common` shared constants](../../src/Common/Constants/)
+- `subject` and `grade` are integers; the tables below define their values
 - All messages and error messages are in English
+
+#### Subject and grade values
+
+`subject` is an integer from 1 to 9 and `grade` is an integer from 1 to 12. The Chinese names are the
+business display values (for example in the admin console); the constant names are the English
+identifiers defined for these values.
+
+| `subject` | Chinese name | Constant |
+|------|------|------|
+| 1 | 语文 | `CHINESE` |
+| 2 | 数学 | `MATHEMATICS` |
+| 3 | 英语 | `ENGLISH` |
+| 4 | 物理 | `PHYSICS` |
+| 5 | 化学 | `CHEMISTRY` |
+| 6 | 生物 | `BIOLOGY` |
+| 7 | 历史 | `HISTORY` |
+| 8 | 地理 | `GEOGRAPHY` |
+| 9 | 政治 | `POLITICS` |
+
+| `grade` | Chinese name | Full Chinese name | Constant |
+|------|------|------|------|
+| 1 | 一年级 | 小学一年级 | `GRADE_PRIMARY_1` |
+| 2 | 二年级 | 小学二年级 | `GRADE_PRIMARY_2` |
+| 3 | 三年级 | 小学三年级 | `GRADE_PRIMARY_3` |
+| 4 | 四年级 | 小学四年级 | `GRADE_PRIMARY_4` |
+| 5 | 五年级 | 小学五年级 | `GRADE_PRIMARY_5` |
+| 6 | 六年级 | 小学六年级 | `GRADE_PRIMARY_6` |
+| 7 | 初一 | 初中一年级 | `GRADE_MIDDLE_1` |
+| 8 | 初二 | 初中二年级 | `GRADE_MIDDLE_2` |
+| 9 | 初三 | 初中三年级 | `GRADE_MIDDLE_3` |
+| 10 | 高一 | 高中一年级 | `GRADE_HIGH_1` |
+| 11 | 高二 | 高中二年级 | `GRADE_HIGH_2` |
+| 12 | 高三 | 高中三年级 | `GRADE_HIGH_3` |
 
 ### 1.4 Common query parameters
 

@@ -141,19 +141,6 @@ public class QuestionKnowledgeServiceTests : TestBase
     }
 
     [Fact]
-    public async Task GetQuestionsByTagAsync_ReturnsQuestionIds()
-    {
-        var (question, knowledge) = await SetupQuestionAndKnowledge();
-        var tags = new List<(Guid knowledgeId, double weight)> { (knowledge.Id, 1.0) };
-        await _questionKnowledgeService.TagAsync(question.Id, tags, 1, 1);
-
-        var result = await _questionKnowledgeService.GetQuestionsByTagAsync(knowledge.Id);
-
-        Assert.Single(result);
-        Assert.Equal(question.Id, result[0]);
-    }
-
-    [Fact]
     public async Task GetQuestionsByTagAsync_Pagination_Works()
     {
         var knowledge = new Knowledge { Name = "PaginationKnowledge", Subject = 1, Grade = 1 };

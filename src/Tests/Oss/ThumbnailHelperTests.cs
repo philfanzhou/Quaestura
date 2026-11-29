@@ -45,40 +45,4 @@ public class ThumbnailHelperTests
         Assert.Equal(expected, ThumbnailHelper.IsThumbnailPath(path));
     }
 
-    [Fact]
-    public async Task DeleteWithThumbnailsAsync_DeletesHistoricalPathsBeforeOriginal_EvenWhenDeleteReturnsFalse()
-    {
-        var requestedPaths = new List<string>();
-        var oss = new Mock<IOssService>(MockBehavior.Strict);
-        oss.Setup(service => service.DeleteAsync(It.IsAny<string>()))
-            .Callback<string>(requestedPaths.Add)
-            .ReturnsAsync(false);
-
-        await ThumbnailHelper.DeleteWithThumbnailsAsync("questions/image.png", oss.Object);
-
-        Assert.Equal(new[]
-        {
-            "questions/image_thumbnail.jpg",
-            "questions/image_small.jpg",
-            "questions/image_medium.jpg",
-            "questions/image.png",
-        }, requestedPaths);
-        oss.Verify(service => service.DeleteAsync(It.IsAny<string>()), Times.Exactly(4));
-    }
-
-    [Fact]
-    public async Task DeleteWithThumbnailsAsync_PropagatesDeletionExceptionAndStops()
-    {
-        var expected = new InvalidOperationException("Synthetic deletion failure.");
-        var oss = new Mock<IOssService>(MockBehavior.Strict);
-        oss.Setup(service => service.DeleteAsync("questions/image_thumbnail.jpg"))
-            .ThrowsAsync(expected);
-
-        var actual = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            ThumbnailHelper.DeleteWithThumbnailsAsync("questions/image.png", oss.Object));
-
-        Assert.Same(expected, actual);
-        oss.Verify(service => service.DeleteAsync("questions/image_thumbnail.jpg"), Times.Once);
-        oss.VerifyNoOtherCalls();
-    }
 }

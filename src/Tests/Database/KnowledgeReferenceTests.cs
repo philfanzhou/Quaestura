@@ -75,8 +75,8 @@ public sealed class KnowledgeReferenceTests(PostgreSqlMigrationFixture fixture)
             await second.Database.OpenConnectionAsync();
             var waiter = ((NpgsqlConnection)second.Database.GetDbConnection()).ProcessID;
             await using var transaction = await first.Database.BeginTransactionAsync();
-            Task<bool> Edit(QuaesturaDbContext db) => new QuestionService(db).UpdateAsync(
-                new Question { Id = question.Id, Subject = 2, Grade = 8 }, new QuestionContent { Content = "Edited" });
+            Task<bool> Edit(QuaesturaDbContext db) => new QuestionService(db).UpdateWithPicturesAsync(
+                new Question { Id = question.Id, Subject = 2, Grade = 8 }, new QuestionContent { Content = "Edited" }, () => Task.FromResult<List<string>?>(null));
             Task<int> Bind(QuaesturaDbContext db) => new QuestionKnowledgeService(db).TagAsync(question.Id, [(point.Id, 1)], 2, 7);
 
             if (bindFirst)

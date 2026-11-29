@@ -160,5 +160,6 @@ public sealed class KnowledgeHierarchyTests(QuaesturaApiFactory factory) : IClas
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         var problem = await response.Content.ReadFromJsonAsync<JsonObject>();
         Assert.Equal("QUAESTURA_VALIDATION_FAILED", (string?)problem!["quaesturaErrorCode"]);
+        Assert.Equal("parentId must be a valid UUID", (string?)problem["quaesturaValidationErrors"]);
     }
 }

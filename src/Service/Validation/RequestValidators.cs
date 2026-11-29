@@ -1,3 +1,4 @@
+using System;
 using FluentValidation;
 using Quaestura.Service.Models;
 
@@ -21,6 +22,10 @@ public class CreateKnowledgeRequestValidator : AbstractValidator<CreateKnowledge
     {
         RuleFor(x => x.Name)
             .NotEmpty().WithMessage("Name is required");
+
+        RuleFor(x => x.ParentId)
+            .Must(id => string.IsNullOrWhiteSpace(id) || Guid.TryParse(id, out _))
+            .WithMessage("parentId must be a valid UUID");
 
         When(x => x.Subject.HasValue, () =>
         {

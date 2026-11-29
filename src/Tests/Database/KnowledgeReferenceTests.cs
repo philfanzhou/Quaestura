@@ -9,6 +9,43 @@ namespace Quaestura.Tests.Database;
 public sealed class KnowledgeReferenceTests(PostgreSqlMigrationFixture fixture)
 {
     [Fact]
+    public async Task ConcurrentApprovalsApplyExactlyOneSnapshotAndKeepTheBinding()
+    {
+        var database = await fixture.CreateDatabaseAsync();
+        try
+        {
+            await using var writer = fixture.CreateContext(database);
+            await writer.Database.MigrateAsync();
+            var point = new Knowledge { Name = "Lines", IsReferenced = true };
+            writer.Add(new QuestionKnowledge { Knowledge = point, Question = new Question() });
+            await writer.SaveChangesAsync();
+            var service = new KnowledgeChanges(writer);
+            var first = (await service.SubmitAsync(point.Id, "owner", "caller", "First", false, null)).Request!;
+            var second = (await service.SubmitAsync(point.Id, "owner", "caller", "Second", false, null)).Request!;
+            Assert.Equal(2, (await service.PendingAsync(0, 20)).Count);
+
+            await using var left = fixture.CreateContext(database);
+            await using var right = fixture.CreateContext(database);
+            var results = await Task.WhenAll(
+                new KnowledgeChanges(left).ReviewAsync(first.Id, true, "admin", null),
+                new KnowledgeChanges(right).ReviewAsync(second.Id, true, "admin", null));
+            Assert.Single(results, result => result == ChangeResult.Saved);
+            Assert.Single(results, result => result == ChangeResult.Stale);
+            var winner = results[0] == ChangeResult.Saved ? first : second;
+            var loser = winner == first ? second : first;
+            writer.ChangeTracker.Clear();
+            Assert.Equal(winner.ProposedName, await writer.Knowledges.Select(k => k.Name).SingleAsync());
+            Assert.Equal(point.Id, await writer.QuestionKnowledges.Select(r => r.KnowledgeId).SingleAsync());
+            Assert.Equal("approved", (await service.GetOwnAsync(winner.Id, "owner"))!.Status);
+            Assert.Equal("stale", (await service.GetOwnAsync(loser.Id, "owner"))!.Status);
+        }
+        finally
+        {
+            await fixture.DropDatabaseAsync(database);
+        }
+    }
+
+    [Fact]
     public async Task ConcurrentDeletesOfSharedQuestions_ReleaseThePointAndAllowRebinding()
     {
         var database = await fixture.CreateDatabaseAsync();

@@ -17,6 +17,46 @@ async function login(page: Page, path = '/tags') {
 
 test.beforeEach(async () => { await mode() })
 
+test('real Host: review shows the proposed wording and only approval updates the catalog', async ({ page }) => {
+  await login(page, '/knowledges')
+  await page.evaluate(async () => {
+    const { token } = await (await fetch('/admin/auth/oidc/csrf')).json()
+    const headers = { 'Content-Type': 'application/json', 'X-SignaCore-CSRF': token }
+    async function post(path: string, body: object) {
+      const res = await fetch(path, { method: 'POST', headers, body: JSON.stringify(body) })
+      if (!res.ok) throw new Error(`Fixture setup failed (${res.status})`)
+      return (await res.json()).data
+    }
+    const point = await post('/admin/knowledges', { name: 'Triangel', description: 'Three sides', subject: 1, grade: 7 })
+    const form = new FormData()
+    form.set('question', JSON.stringify({ level: 1, type: 1 }))
+    form.set('content', JSON.stringify({ content: 'How many sides does a triangle have?' }))
+    form.set('subject', '1')
+    form.set('grade', '7')
+    const question = await fetch('/admin/questions', { method: 'POST', headers: { 'X-SignaCore-CSRF': token }, body: form })
+    if (!question.ok) throw new Error(`Question setup failed (${question.status})`)
+    const { data } = await question.json()
+    await post('/admin/question-knowledges/batch-tag', { questionIds: [data.id], knowledgeId: point.id, subject: 1, grade: 7 })
+  })
+  await page.reload()
+  const oldRow = page.getByRole('row').filter({ hasText: 'Triangel' })
+  await oldRow.getByRole('button', { name: '申请修改' }).click()
+  await page.getByPlaceholder('知识点名称').fill('Triangle')
+  const receipt = page.waitForResponse(r => r.url().endsWith('/change-requests') && r.request().method() === 'POST')
+  await page.getByRole('button', { name: '提交申请' }).click()
+  const response = await receipt
+  expect(response.status(), (await response.json()).quaesturaErrorCode).toBe(201)
+  await expect(oldRow).toBeVisible()
+  await page.getByRole('button', { name: '待审核申请' }).click()
+  const review = page.getByRole('region', { name: '知识点修改审核' })
+  const name = review.getByRole('row').filter({ hasText: '名称' })
+  await expect(name.getByRole('cell', { name: 'Triangel', exact: true })).toBeVisible()
+  await expect(name.getByRole('cell', { name: 'Triangle', exact: true })).toBeVisible()
+  await review.getByRole('button', { name: '通过' }).click()
+  await expect(review).toContainText('暂无待审核申请')
+  await expect(page.getByRole('row').filter({ hasText: 'Triangle' })).toContainText('Three sides')
+})
+
 test('real Host: deep link, one navigation, callback, all pages, tag CRUD and Cookie only', async ({ page, context }) => {
   const requests: { path: string; auth?: string; csrf?: string; method: string }[] = []
   page.on('request', r => { requests.push({ path: new URL(r.url()).pathname, auth: r.headers()['authorization'], csrf: r.headers()['x-signacore-csrf'], method: r.method() }) })

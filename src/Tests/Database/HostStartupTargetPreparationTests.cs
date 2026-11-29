@@ -14,7 +14,7 @@ namespace Quaestura.Tests.Database;
 
 /// <summary>
 /// End-to-end startup behavior of the target-preparation stage in the real Program.cs host: a
-/// missing database is created when allowed and the existing initializer then produces the six
+/// missing database is created when allowed and the existing initializer then produces the catalog
 /// tables and the current migration history; Database:AllowCreate=false refuses startup with zero
 /// creation; an invalid boolean fails startup fast. The existing InMemory-based
 /// QuaesturaApiFactory and all non-relational Testing paths remain untouched.
@@ -30,7 +30,7 @@ public sealed class HostStartupTargetPreparationTests
     }
 
     [Fact]
-    public async Task Host_Startup_CreatesMissingDatabase_AndAppliesSixTablesAndCurrentHistory()
+    public async Task Host_Startup_CreatesMissingDatabase_AndAppliesCatalogTablesAndCurrentHistory()
     {
         var database = _fixture.NewDatabaseName();
         try
@@ -46,7 +46,7 @@ public sealed class HostStartupTargetPreparationTests
             foreach (var table in new[]
                      {
                          "knowledge", "question", "question_content",
-                         "question_knowledge", "tag", "question_tag",
+                         "question_knowledge", "tag", "question_tag", "knowledge_change",
                      })
             {
                 (await _fixture.CountRowsAsync(_fixture.GetConnectionString(database), table))

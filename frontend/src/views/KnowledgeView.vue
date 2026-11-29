@@ -3,9 +3,13 @@
     <div class="card">
       <div class="card-header">
         <span>知识点管理</span>
-        <button class="btn btn-primary btn-small" @click="openCreate">+ 新增知识点</button>
+        <div class="table-actions">
+          <button class="btn btn-secondary btn-small" :aria-expanded="showReviews" @click="showReviews = !showReviews">待审核申请</button>
+          <button class="btn btn-primary btn-small" @click="openCreate">+ 新增知识点</button>
+        </div>
       </div>
       <div class="card-body">
+        <KnowledgeReview v-if="showReviews" :key="queueVersion" @reviewed="loadList" />
         <div class="form-row">
           <div class="form-group">
             <label>名称</label>
@@ -68,7 +72,7 @@
                 <td class="text-muted-sm">{{ row.createdAt }}</td>
                 <td>
                   <div class="table-actions">
-                    <button class="btn btn-secondary btn-small" @click="openEdit(row)">编辑</button>
+                    <button class="btn btn-secondary btn-small" @click="openEdit(row)">{{ row.isReferenced ? '申请修改' : '编辑' }}</button>
                     <button class="btn btn-secondary btn-small" @click="addChild(row)">+ 子级</button>
                     <button class="btn btn-danger btn-small" :disabled="row.isReferenced" @click="askDelete(row)">删除</button>
                   </div>
@@ -116,20 +120,20 @@
               <input v-model="form.name" maxlength="255" placeholder="知识点名称" />
             </div>
           </div>
-          <div class="form-group">
+          <div v-if="!proposalFor" class="form-group">
             <label>父知识点</label>
             <div class="input-wrap">
               <input v-model="form.parentId" placeholder="父节点 ID（可选）" />
             </div>
             <span class="hint">UUID，留空则为顶级节点</span>
           </div>
-          <div class="form-group">
+          <div v-if="!proposalFor" class="form-group">
             <label>学科</label>
             <div class="input-wrap input-medium">
               <input v-model.number="form.subject" type="number" placeholder="可选" />
             </div>
           </div>
-          <div class="form-group">
+          <div v-if="!proposalFor" class="form-group">
             <label>年级</label>
             <div class="input-wrap input-medium">
               <input v-model.number="form.grade" type="number" placeholder="可选" />
@@ -146,7 +150,7 @@
             <svg v-if="submitting" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="spinner">
               <path d="M21 12a9 9 0 1 1-6.219-8.56" />
             </svg>
-            保存
+            {{ proposalFor ? '提交申请' : '保存' }}
           </button>
         </div>
       </div>
@@ -174,6 +178,7 @@
 <script setup lang="ts">
 import { ref, reactive, computed, onMounted } from 'vue'
 import { knowledgeApi } from '../services/knowledgeApi'
+import KnowledgeReview from '../components/KnowledgeReview.vue'
 import { getApiErrorMessage } from '../components/ApiErrorHandler'
 import { usePagination } from '../utils/pagination'
 import { showToast } from '../utils/toast'
@@ -187,6 +192,9 @@ const loading = ref(false)
 const dialogVisible = ref(false)
 const submitting = ref(false)
 const editingId = ref<string | null>(null)
+const proposalFor = ref<Knowledge | null>(null)
+const showReviews = ref(false)
+const queueVersion = ref(0)
 const parentOfChild = ref<string | null>(null)
 const deleteTarget = ref<Knowledge | null>(null)
 const deleting = ref(false)
@@ -211,6 +219,7 @@ const form = reactive<CreateKnowledgeRequest>({
 
 const isNameSearch = computed(() => !!searchForm.name.trim())
 const dialogTitle = computed(() => {
+  if (proposalFor.value) return '申请修改知识点'
   if (editingId.value) return '编辑知识点'
   if (parentOfChild.value) return '新增子知识点'
   return '新增知识点'
@@ -266,6 +275,7 @@ function resetSearch() {
 }
 
 function openCreate() {
+  proposalFor.value = null
   editingId.value = null
   parentOfChild.value = null
   Object.assign(form, { id: undefined, parentId: undefined, name: '', description: undefined, subject: undefined, grade: undefined, userId: USER_ID })
@@ -273,6 +283,7 @@ function openCreate() {
 }
 
 function openEdit(row: Knowledge) {
+  proposalFor.value = row.isReferenced ? row : null
   editingId.value = row.id
   parentOfChild.value = null
   Object.assign(form, {
@@ -288,6 +299,7 @@ function openEdit(row: Knowledge) {
 }
 
 function addChild(row: Knowledge) {
+  proposalFor.value = null
   editingId.value = null
   parentOfChild.value = row.id
   Object.assign(form, {
@@ -314,6 +326,21 @@ async function submit() {
   }
   submitting.value = true
   try {
+    if (proposalFor.value) {
+      const point = proposalFor.value
+      const patch: { name?: string; description?: string | null } = {}
+      if (form.name.trim() !== point.name) patch.name = form.name.trim()
+      if ((form.description ?? '') !== (point.description ?? '')) patch.description = form.description || null
+      if (Object.keys(patch).length === 0) {
+        showToast('请先修改名称或描述', 'warning')
+        return
+      }
+      const id = await knowledgeApi.propose(point.id, patch)
+      showToast(`已提交审核，申请编号 ${id}`, 'success')
+      dialogVisible.value = false
+      queueVersion.value++
+      return
+    }
     await knowledgeApi.upsert({ ...form, name: form.name.trim() })
     showToast(editingId.value ? '更新成功' : '创建成功', 'success')
     dialogVisible.value = false

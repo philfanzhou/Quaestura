@@ -254,6 +254,10 @@ authority/JWKS consistent with `IdentityService:Authority`.
 hosted client's audience. Coordinate any downstream migration from Shared to PerApplication
 with its callers before updating that resource-server setting.
 
+Ordinary authenticated callers can submit knowledge change requests and read their own receipts.
+The review queue and both decision endpoints require the verified hosted administrator session.
+Even an admin-role Bearer token cannot authorize these operations. See the [change request contract](../overview/ApiSpec.md#change-requests-for-referenced-knowledge-points).
+
 An explicit `Authorization` header always selects the original Bearer handler, including malformed
 or empty headers, even when a valid session cookie is present. Bearer keeps the original role and
 ownership rules and needs no CSRF header. Without that header, the host's session boundary owns

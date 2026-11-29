@@ -43,13 +43,14 @@ internal sealed class HostedLoginTestAuthority : HttpMessageHandler
         return code;
     }
 
-    internal string Token(string role = "admin", string subject = Subject, string? audience = null)
-        => CreateToken(false, "admin", role, subject, audience);
+    internal string Token(string role = "admin", string subject = Subject, string? audience = null, string? clientId = null)
+        => CreateToken(false, "admin", role, subject, audience, clientId);
 
-    private string CreateToken(bool id, string mode, string role = "admin", string subject = Subject, string? audience = null)
+    private string CreateToken(bool id, string mode, string role = "admin", string subject = Subject, string? audience = null, string? clientId = null)
     {
         var now = DateTime.UtcNow;
         var claims = new Dictionary<string, object> { ["sub"] = !id && mode == "subject-mismatch" ? "synthetic-other" : subject };
+        if (clientId != null) claims["client_id"] = clientId;
         if (id) { claims["nonce"] = mode == "bad-nonce" ? "synthetic-wrong-nonce" : Nonce; claims["name"] = "Synthetic administrator"; }
         else if (mode != "missing-role") claims["role"] = mode == "nonadmin" ? "student" : role;
         if (!id && mode == "missing-subject") claims.Remove("sub");

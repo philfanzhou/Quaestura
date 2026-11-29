@@ -64,6 +64,7 @@ builder.Services.AddSingleton<IOssService>(new S3OssService(ossOptions));
 builder.Services.AddScoped<IQuestionService, QuestionService>();
 builder.Services.AddScoped<QuestionSearch>();
 builder.Services.AddScoped<IKnowledgeService, KnowledgeService>();
+builder.Services.AddScoped<KnowledgeChanges>();
 builder.Services.AddScoped<IQuestionKnowledgeService, QuestionKnowledgeService>();
 builder.Services.AddScoped<ITagService, TagService>();
 builder.Services.AddScoped<IQuestionTagService, QuestionTagService>();
@@ -83,6 +84,9 @@ builder.Services.AddMemoryCache(options =>
 // a valid JWT unless explicitly decorated with [AllowAnonymous].
 builder.Services.AddRuoyuJwtBearer(config, builder.Environment);
 builder.Services.AddQuaesturaHostedLogin(config);
+builder.Services.AddAuthorizationBuilder().AddPolicy(KnowledgeChangeEndpoints.ReviewPolicy, policy =>
+    policy.RequireAuthenticatedUser().RequireRole("admin").RequireAssertion(context =>
+        context.Resource is HttpContext http && http.Items.ContainsKey(AdminOidcSessionMiddleware.VerifiedSession)));
 
 // The independent role issuance callback retains its original whitelist.
 builder.Services.Configure<AdminPortalOptions>(config.GetSection(AdminPortalOptions.SectionName));
@@ -342,6 +346,7 @@ app.UseAuthorization();
 // Map endpoints
 app.MapQuestionEndpoints();
 app.MapKnowledgeEndpoints();
+app.MapKnowledgeChangeEndpoints();
 app.MapQuestionKnowledgeEndpoints();
 app.MapTagEndpoints();
 app.MapQuestionTagEndpoints();

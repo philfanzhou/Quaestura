@@ -9,7 +9,7 @@ namespace Quaestura.Tests.Database;
 
 /// <summary>
 /// Execution and takeover behavior against real PostgreSQL under the shared migration
-/// orchestrator (real advisory lock): the empty state migrates to the six tables with the current
+/// orchestrator (real advisory lock): the empty state migrates to the catalog tables with the current
 /// migration history; verified legacy databases are taken over by registering only the
 /// verified InitialCreate baseline and really executing AddTags while business data (including
 /// tag usage counts) is preserved; cancellation between phases keeps only the real committed
@@ -33,7 +33,7 @@ public sealed class MigrationExecutionTests : IAsyncLifetime
     public async Task DisposeAsync() => await _fixture.DropDatabaseAsync(_database);
 
     [Fact]
-    public async Task EmptyDatabase_InitializesToSixTablesAndCurrentHistory()
+    public async Task EmptyDatabase_InitializesToCatalogTablesAndCurrentHistory()
     {
         using var context = _fixture.CreateContext(_database);
 
@@ -43,6 +43,24 @@ public sealed class MigrationExecutionTests : IAsyncLifetime
         result.Succeeded.Should().BeTrue();
         result.ExecutorWasCalled.Should().BeTrue();
         await AssertCurrentContractAsync(context);
+    }
+
+    [Fact]
+    public async Task PreviousCatalogUpgradesAndRollsBackWithoutRewritingKnowledge()
+    {
+        using var context = _fixture.CreateContext(_database);
+        const string previous = QuaesturaMigrationExecutor.RemoveQuestionMistakeIdMigrationId;
+        await context.Database.MigrateAsync(previous);
+        var point = new Quaestura.Database.Entity.Knowledge { Name = "Angles" };
+        context.Knowledges.Add(point);
+        await context.SaveChangesAsync();
+
+        var result = await MigrationOrchestration.OrchestrateAsync(context, _fixture.GetConnectionString(_database));
+        result.Succeeded.Should().BeTrue();
+        await AssertCurrentContractAsync(context);
+        await context.Database.MigrateAsync(previous);
+        (await MigrationGoldenStates.TableExistsAsync(context, "knowledge_change")).Should().BeFalse();
+        (await context.Knowledges.AsNoTracking().SingleAsync()).Id.Should().Be(point.Id);
     }
 
     [Fact]

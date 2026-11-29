@@ -27,7 +27,12 @@ public sealed class BrowserHostFixture
         var certificateRequest = new CertificateRequest("CN=localhost", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
         var names = new SubjectAlternativeNameBuilder(); names.AddIpAddress(IPAddress.Loopback); names.AddDnsName("localhost");
         certificateRequest.CertificateExtensions.Add(names.Build());
-        using var certificate = certificateRequest.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow.AddDays(1));
+        using var generated = certificateRequest.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow.AddDays(1));
+        // Windows TLS needs a key container for the server credential. The imported test
+        // key is removed on disposal and is never installed in a certificate store.
+        using var certificate = OperatingSystem.IsWindows()
+            ? X509CertificateLoader.LoadPkcs12(generated.Export(X509ContentType.Pkcs12), null, X509KeyStorageFlags.UserKeySet)
+            : new X509Certificate2(generated);
         HostedLoginHarness StartHost()
         {
             var host = new HostedLoginHarness(authority: authority, realHttp: true, browserWebRoot: webRoot);

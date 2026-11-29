@@ -38,7 +38,7 @@ namespace Quaestura.Database;
 /// repaired, or silently accepted.</item>
 /// </list>
 /// <para>
-/// Schema evidence (applied history plus the columns, constraints, and indexes of the six business
+/// Schema evidence (applied history plus the columns, constraints, and indexes of the catalog business
 /// tables) is read by the shared <see cref="PostgreSqlSchemaEvidenceReader"/> with extended object
 /// evidence, scoped to the contract tables so unrelated tables never influence the classification.
 /// Name comparisons stay consumer-owned and case-insensitive; the shared comparer runs with name
@@ -65,7 +65,7 @@ public sealed class QuaesturaMigrationExecutor : IDatabaseMigrationExecutor
 
     /// <summary>The ordered migration contract this executor supports.</summary>
     internal static readonly IReadOnlyList<string> KnownMigrationIds =
-        [InitialCreateMigrationId, AddTagsMigrationId, RemoveQuestionMistakeIdMigrationId];
+        [InitialCreateMigrationId, AddTagsMigrationId, RemoveQuestionMistakeIdMigrationId, "20261129015852_AddKnowledgeChanges"];
 
     /// <summary>Business tables created by <see cref="InitialCreateMigrationId"/>.</summary>
     internal static readonly IReadOnlyList<string> InitialTableNames =
@@ -74,9 +74,11 @@ public sealed class QuaesturaMigrationExecutor : IDatabaseMigrationExecutor
     /// <summary>Business tables created by <see cref="AddTagsMigrationId"/>.</summary>
     internal static readonly IReadOnlyList<string> TagTableNames = ["tag", "question_tag"];
 
-    /// <summary>All six business tables of the supported contract.</summary>
+    private static readonly IReadOnlyList<string> CatalogTableNames = InitialTableNames.Concat(TagTableNames).ToList();
+
+    /// <summary>Business tables of the current schema.</summary>
     internal static readonly IReadOnlyList<string> KnownTableNames =
-        InitialTableNames.Concat(TagTableNames).ToList();
+        [.. CatalogTableNames, "knowledge_change"];
 
     private const string SchemaName = "public";
     private const string InvalidCatalogSqlState = "3D000";
@@ -297,7 +299,7 @@ public sealed class QuaesturaMigrationExecutor : IDatabaseMigrationExecutor
         if (prefixLength == KnownMigrationIds.Count)
         {
             // The history claims the current version; the complete current schema must verify.
-            var mismatch = ValidateTables(snapshot, BuildExpectedTables(_context.Model), KnownTableNames);
+            var mismatch = ValidateTables(snapshot, BuildExpectedTables(_context.Model, KnownTableNames), KnownTableNames);
             return mismatch is null
                 ? MigrationInspection.Of(
                     MigrationObservationState.CurrentVersionCompatible,
@@ -323,9 +325,14 @@ public sealed class QuaesturaMigrationExecutor : IDatabaseMigrationExecutor
                 $"business tables are partially present without migration history: found [{Join(presentBusinessTables)}]");
         }
 
-        // AddTags retained the original four tables, so its model describes both legacy layouts.
-        var legacyModel = _context.GetService<IModelRuntimeInitializer>().Initialize(new Migrations.AddTags().TargetModel);
-        var expected = BuildExpectedTables(legacyModel);
+        if (presentBusinessTables.Contains("knowledge_change"))
+            return MigrationInspection.Failed("knowledge_change exists before its migration was applied");
+
+        // Both catalog snapshots include the tag tables; only the earlier one includes mistake_id.
+        var catalogModel = applied.Contains(RemoveQuestionMistakeIdMigrationId)
+            ? new Migrations.RemoveQuestionMistakeId().TargetModel : new Migrations.AddTags().TargetModel;
+        var legacyModel = _context.GetService<IModelRuntimeInitializer>().Initialize(catalogModel);
+        var expected = BuildExpectedTables(legacyModel, CatalogTableNames);
         var initialMismatch = ValidateTables(snapshot, expected, InitialTableNames);
         if (initialMismatch is not null)
         {
@@ -391,7 +398,7 @@ public sealed class QuaesturaMigrationExecutor : IDatabaseMigrationExecutor
 
     // ---------- shared expectation plus consumer-owned names ----------
 
-    private static IReadOnlyDictionary<string, SchemaTable> BuildExpectedTables(IModel model)
+    private static IReadOnlyDictionary<string, SchemaTable> BuildExpectedTables(IModel model, IReadOnlyList<string> tables)
     {
         // Extended derivation outputs the PK/FK/index names and key column counts directly, so the
         // expected shape pairs with the reader's extended evidence without local name pairing.
@@ -403,7 +410,7 @@ public sealed class QuaesturaMigrationExecutor : IDatabaseMigrationExecutor
         var expected = new Dictionary<string, SchemaTable>(StringComparer.Ordinal);
         foreach (var table in model.GetRelationalModel().Tables)
         {
-            if (!KnownTableNames.Contains(table.Name))
+            if (!tables.Contains(table.Name))
             {
                 throw new InvalidOperationException(
                     $"The EF model contains table '{table.Name}' outside the supported migration contract.");
@@ -412,7 +419,7 @@ public sealed class QuaesturaMigrationExecutor : IDatabaseMigrationExecutor
             expected[table.Name] = derived[table.Name];
         }
 
-        foreach (var tableName in KnownTableNames.Where(name => !expected.ContainsKey(name)))
+        foreach (var tableName in tables.Where(name => !expected.ContainsKey(name)))
         {
             throw new InvalidOperationException(
                 $"The EF model does not contain the contract table '{tableName}'.");

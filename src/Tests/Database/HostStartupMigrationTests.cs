@@ -29,7 +29,7 @@ public sealed class HostStartupMigrationTests : IAsyncLifetime
     public async Task DisposeAsync() => await _fixture.DropDatabaseAsync(_database);
 
     [Fact]
-    public async Task Host_Startup_AgainstEmptyDatabase_AppliesSixTablesAndCurrentHistory()
+    public async Task Host_Startup_AgainstEmptyDatabase_AppliesCatalogTablesAndCurrentHistory()
     {
         var (host, port, username) = _fixture.Server;
         using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>

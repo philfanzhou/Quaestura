@@ -632,10 +632,10 @@ internal sealed class HostedLoginHarness : IDisposable
         if (body is not null) request.Content = JsonContent.Create(body);
         return await Client.SendAsync(request, cancellationToken);
     }
-    internal async Task<HttpResponseMessage> Bearer(HttpMethod method, string path, string role, object? body = null, string subject = HostedLoginTestAuthority.Subject)
+    internal async Task<HttpResponseMessage> Bearer(HttpMethod method, string path, string role, object? body = null, string subject = HostedLoginTestAuthority.Subject, string? clientId = null)
     {
         using var request = new HttpRequestMessage(method, path);
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", Authority.Token(role, subject, "QuantumZhou.microservices"));
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", Authority.Token(role, subject, "QuantumZhou.microservices", clientId));
         if (body is not null) request.Content = JsonContent.Create(body);
         return await Client.SendAsync(request);
     }

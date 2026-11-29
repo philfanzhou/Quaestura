@@ -9,6 +9,18 @@ namespace Quaestura.Domain.Services;
 
 internal static class KnowledgeReferences
 {
+    // Call inside the edit/approval transaction. Bindings take this same row lock.
+    public static async Task<Knowledge?> FindForUpdateAsync(QuaesturaDbContext db, Guid id)
+    {
+        if (db.Database.IsNpgsql())
+        {
+            await db.Database.ExecuteSqlInterpolatedAsync($"SELECT id FROM knowledge WHERE id = {id} FOR UPDATE");
+            var tracked = db.Knowledges.Local.FirstOrDefault(k => k.Id == id);
+            if (tracked != null) await db.Entry(tracked).ReloadAsync();
+        }
+        return await db.Knowledges.FindAsync(id);
+    }
+
     public static async Task<T> ChangeAsync<T>(QuaesturaDbContext db, Guid questionId,
         Guid[]? knowledgeIds, Func<Task<T>> change)
     {

@@ -165,6 +165,7 @@ internal static class MigrationGoldenStates
     internal static async Task EnsureCreatedLegacyAsync(QuaesturaDbContext context)
     {
         await context.Database.EnsureCreatedAsync();
+        await ExecuteRawAsync(context, "DROP TABLE knowledge_change");
         // Historical EnsureCreated databases had this column and no migration history.
         await ExecuteRawAsync(context, "ALTER TABLE question ADD COLUMN mistake_id character varying(36)");
     }

@@ -65,7 +65,11 @@ public class KnowledgeService : IKnowledgeService
 
     public async Task<(bool success, bool isReferenced, bool wouldCreateCycle)> UpdateAsync(Knowledge knowledge, string userId)
     {
-        var existing = await _dbContext.Knowledges.FindAsync(knowledge.Id);
+        // Binding a question acquires this same row lock. Check the reference flag under
+        // the lock so an edit cannot slip through just after the first question is bound.
+        await using var transaction = _dbContext.Database.IsNpgsql() && _dbContext.Database.CurrentTransaction == null
+            ? await _dbContext.Database.BeginTransactionAsync() : null;
+        var existing = await KnowledgeReferences.FindForUpdateAsync(_dbContext, knowledge.Id);
         if (existing == null) return (false, false, false);
 
         if (existing.IsReferenced) return (false, true, false);
@@ -87,6 +91,7 @@ public class KnowledgeService : IKnowledgeService
         existing.UpdatedAt = DateTimeOffset.UtcNow;
 
         await _dbContext.SaveChangesAsync();
+        if (transaction != null) await transaction.CommitAsync();
         return (true, false, false);
     }
 

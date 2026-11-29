@@ -33,6 +33,8 @@ namespace Quaestura.Host.Authentication;
 /// </remarks>
 public sealed class AdminOidcSessionMiddleware(RequestDelegate next)
 {
+    internal static readonly object VerifiedSession = new();
+
     public async Task InvokeAsync(HttpContext context)
     {
         var settings = context.RequestServices.GetRequiredService<AdminOidcSettings>();
@@ -85,6 +87,7 @@ public sealed class AdminOidcSessionMiddleware(RequestDelegate next)
             }
 
             context.User = session.Principal!;
+            context.Items[VerifiedSession] = true;
         }
 
         await next(context);

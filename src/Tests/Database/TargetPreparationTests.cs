@@ -20,7 +20,7 @@ namespace Quaestura.Tests.Database;
 /// The target-preparation adapter against real PostgreSQL 16: an existing target is used
 /// without any maintenance connection or CREATE; a verifiably missing target is created with
 /// the configured name and owner only when Database:AllowCreate permits it, after which the
-/// original initializer still produces the six tables and the current migration history;
+/// original initializer still produces the catalog tables and the current migration history;
 /// permission, reachability, identity, and owner conflicts refuse startup without creation
 /// fallbacks; concurrent preparation converges; cancellation creates nothing; and secret
 /// canaries never enter diagnostics.
@@ -112,7 +112,7 @@ public sealed class TargetPreparationTests
 
             var expectedTables = new[]
             {
-                "knowledge", "question", "question_content", "question_knowledge", "tag", "question_tag",
+                "knowledge", "question", "question_content", "question_knowledge", "tag", "question_tag", "knowledge_change",
             };
             foreach (var table in expectedTables)
             {

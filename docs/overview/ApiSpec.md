@@ -374,6 +374,29 @@ Delete a knowledge point.
 - 404 `QUAESTURA_KNOWLEDGE_NOT_FOUND`
 - 422 `QUAESTURA_KNOWLEDGE_REFERENCED`
 
+#### Change requests for referenced knowledge points
+
+Call `POST /admin/knowledges/{id}/change-requests` with a JSON object such as `{"name":"Triangle"}` or `{"description":null}`. Supply only `name` and/or `description`. An omitted field keeps its value and an explicit null clears the description. A name must have 1–255 characters after trimming. Unknown fields, invalid types and unchanged text return 400. A missing point returns 404. An unreferenced point returns 422 and can be edited with the existing update endpoint.
+
+A successful submission returns 201 with the receipt in `data` and its URL in `Location`. Save the receipt ID. Poll `GET /admin/knowledge-change-requests/{id}` using the same calling identity. It returns 200 with `data.id`, `knowledgeId`, `originalName`, `originalDescription`, `proposedName`, `proposedDescription`, `submittedBy`, `submittedAt`, `status`, `reviewedAt` and `reviewNote`. Unknown IDs and receipts belonging to another caller both return 404. Identities are scoped to the verified issuer and client (`client_id` or `azp`), falling back to the verified subject when the token has no client claim. Multiple users of one identified client share its receipts. The calling service owns any finer-grained access control.
+
+| Status | Catalog effect |
+|---|---|
+| `pending` | The proposed text is visible on the receipt. The original point still serves its official text. |
+| `approved` | The approved text is visible on the same point ID and all its question bindings. |
+| `rejected` | The receipt includes the administrator's reason. The catalog keeps its current text. |
+| `stale` | The target changed or disappeared before approval. Read the current point and submit a fresh proposal if appropriate. |
+
+In the hosted admin page, open **知识点管理 → 待审核申请**. The queue compares the submitted snapshot with the proposal and shows the current text when the snapshot is stale.
+
+| Hosted administrator endpoint | Result |
+|---|---|
+| `GET /admin/knowledge-change-requests?page=1` | Pending requests, oldest first, 20 per page. Each item has `request`, `currentName`, `currentDescription`, `referenceCount` and `isStale`. Top-level `hasMore` indicates another page. |
+| `POST /admin/knowledge-change-requests/{id}/approve` | No request body. On success returns 200 and applies the text and review decision together. |
+| `POST /admin/knowledge-change-requests/{id}/reject` | Send `{"reason":"Please clarify the definition."}` (1–1000 characters after trimming). On success returns 200 and records the reason. |
+
+Review operations require a hosted administrator session. Writes require the existing CSRF token. Approval compares the original text and update timestamp with the current point, including after its last question is unbound. Approving an outdated proposal closes it as `stale` and returns 409. Concurrent decisions or repeated decisions can return 409; reload the queue or receipt before acting again. A duplicate name within the subject and grade returns 409 and leaves the proposal pending for rejection.
+
 ### 2.3 Question–knowledge point associations `/admin/question-knowledges`
 
 #### POST `/admin/question-knowledges/batch-tag`

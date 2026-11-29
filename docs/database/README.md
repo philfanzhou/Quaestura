@@ -33,6 +33,12 @@ On startup the shared ServiceMantle migration orchestrator applies the EF Core m
 - `IX_knowledge_subject_grade` (subject, grade)
 - `IX_knowledge_parent_id` (parent_id)
 
+#### knowledge_change (knowledge point change requests)
+
+Each row records a request ID, target knowledge ID, the original and proposed name/description, the base update timestamp, submitting identity and time, status, and reviewer, time and rejection note. The internal owner key scopes receipt reads to the verified caller. Pending reviews are ordered by the composite index on status, submission time and ID. Review records survive removal of an unbound target, so there is deliberately no cascading foreign key.
+
+Approval writes the decision and knowledge text in one transaction. The request status and the knowledge update timestamp are concurrency tokens. The review stores the full reviewer subject; the legacy 36-character `knowledge.updated_by` column is populated when it can represent that subject.
+
 #### question (questions)
 
 | Column | Type | Constraints | Description |

@@ -10,6 +10,7 @@ public class QuaesturaDbContext : DbContext
     }
 
     public DbSet<Knowledge> Knowledges { get; set; } = null!;
+    public DbSet<KnowledgeChange> KnowledgeChanges { get; set; } = null!;
     public DbSet<Question> Questions { get; set; } = null!;
     public DbSet<QuestionContent> QuestionContents { get; set; } = null!;
     public DbSet<QuestionKnowledge> QuestionKnowledges { get; set; } = null!;

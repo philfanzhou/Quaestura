@@ -86,6 +86,78 @@ namespace Quaestura.Database.Migrations
                     b.ToTable("knowledge");
                 });
 
+            modelBuilder.Entity("Quaestura.Database.Entity.KnowledgeChange", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("BaseUpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("base_updated_at");
+
+                    b.Property<Guid>("KnowledgeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("knowledge_id");
+
+                    b.Property<string>("OriginalDescription")
+                        .HasColumnType("text")
+                        .HasColumnName("original_description");
+
+                    b.Property<string>("OriginalName")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("original_name");
+
+                    b.Property<string>("OwnerKey")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("owner_key");
+
+                    b.Property<string>("ProposedDescription")
+                        .HasColumnType("text")
+                        .HasColumnName("proposed_description");
+
+                    b.Property<string>("ProposedName")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("proposed_name");
+
+                    b.Property<string>("ReviewNote")
+                        .HasColumnType("text")
+                        .HasColumnName("review_note");
+
+                    b.Property<DateTimeOffset?>("ReviewedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("reviewed_at");
+
+                    b.Property<string>("ReviewedBy")
+                        .HasColumnType("text")
+                        .HasColumnName("reviewed_by");
+
+                    b.Property<string>("Status")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("status");
+
+                    b.Property<DateTimeOffset>("SubmittedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("submitted_at");
+
+                    b.Property<string>("SubmittedBy")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("submitted_by");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Status", "SubmittedAt", "Id");
+
+                    b.ToTable("knowledge_change");
+                });
+
             modelBuilder.Entity("Quaestura.Database.Entity.Question", b =>
                 {
                     b.Property<Guid>("Id")

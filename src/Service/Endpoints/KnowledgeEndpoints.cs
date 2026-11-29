@@ -126,8 +126,7 @@ public static class KnowledgeEndpoints
                 : parsedId,
             Name = request.Name,
             Description = request.Description,
-            ParentId = string.IsNullOrWhiteSpace(request.ParentId) ? null
-                : Guid.TryParse(request.ParentId, out var parentId) ? parentId : null,
+            ParentId = string.IsNullOrWhiteSpace(request.ParentId) ? null : Guid.Parse(request.ParentId),
             Subject = request.Subject,
             Grade = request.Grade,
         };

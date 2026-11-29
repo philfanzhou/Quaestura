@@ -105,9 +105,11 @@ The domain exception types live in `src/Service/Middleware/DomainExceptions.cs`:
 |------|------|-------------|-----------|-----------|
 | `EntityNotFoundException` | Entity does not exist | 404 | `quaestura.entity_not_found` | `QUAESTURA_<RESOURCE>_NOT_FOUND` |
 | `ValidationException` (FluentValidation) | Parameter validation failed | 400 | `quaestura.validation_failed` | `QUAESTURA_VALIDATION_FAILED` (+ `quaesturaValidationErrors`) |
+| `InvalidQuestionClassification` | An unsupported subject or grade was supplied for a question | 400 | `quaestura.validation_failed` | `QUAESTURA_VALIDATION_FAILED` (+ `quaesturaValidationErrors`) |
 | `InvalidOperationException` with "Image" in the message (thrown by `ImageValidationHelper`) | Invalid image upload | 400 | `quaestura.validation_invalid_image` | `QUAESTURA_VALIDATION_INVALID_IMAGE` (+ `quaesturaValidationErrors`) |
 | `BusinessPreconditionException` | Business precondition not met | 422 | `quaestura.business_precondition_failed` | the instance-level code (e.g. `QUAESTURA_TAG_REFERENCED`) |
 | `QuestionClassificationConflict` | Incompatible bound knowledge points | 422 | `quaestura.question_classification_conflict` | `QUAESTURA_QUESTION_CLASSIFICATION_CONFLICT` |
+| `EmptyQuestionEdit` | Edit removes the last nonblank stem or picture | 422 | `quaestura.question_would_be_empty` | `QUAESTURA_QUESTION_WOULD_BE_EMPTY` |
 | `ForbiddenException` | Insufficient role or failed ownership check | 403 | `quaestura.forbidden` | `QUAESTURA_FORBIDDEN` or `QUAESTURA_FORBIDDEN_NOT_OWNER` |
 | `DomainException` (base type thrown directly) with declared status 409 | Duplicate resource | 409 | `quaestura.conflict` | the instance-level code (e.g. `QUAESTURA_TAG_DUPLICATE`) |
 | `DomainException` (base type thrown directly) with declared status 500 | Declared failure | 500 | `quaestura.domain_error` | the instance-level code (e.g. `QUAESTURA_TAG_CREATE_FAILED`) |

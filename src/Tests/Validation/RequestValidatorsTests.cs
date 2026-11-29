@@ -193,7 +193,7 @@ public class BatchTagKnowledgeRequestValidatorTests
         var result = _validator.TestValidate(request);
 
         result.ShouldHaveValidationErrorFor(x => x.Subject)
-            .WithErrorMessage("Subject must be greater than 0");
+            .WithErrorMessage("subject must be between 1 and 9");
     }
 
     [Fact]
@@ -210,7 +210,7 @@ public class BatchTagKnowledgeRequestValidatorTests
         var result = _validator.TestValidate(request);
 
         result.ShouldHaveValidationErrorFor(x => x.Grade)
-            .WithErrorMessage("Grade must be greater than 0");
+            .WithErrorMessage("grade must be between 1 and 12");
     }
 
     [Fact]

@@ -81,8 +81,8 @@ Domain-layer tests use the EF Core InMemory database provided by `TestBase` and 
 |------|------|
 | QuestionIds empty | Validation fails with "At least one question id is required" |
 | KnowledgeId invalid | Validation fails with "KnowledgeId must be a valid UUID" |
-| Subject <= 0 | Validation fails with "Subject must be greater than 0" |
-| Grade <= 0 | Validation fails with "Grade must be greater than 0" |
+| Subject outside 1–9 | Validation fails with "subject must be between 1 and 9" |
+| Grade outside 1–12 | Validation fails with "grade must be between 1 and 12" |
 
 #### CreateTagRequestValidator
 

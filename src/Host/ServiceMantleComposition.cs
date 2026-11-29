@@ -120,6 +120,14 @@ public static class ServiceMantleComposition
                     [QuaesturaProblemDetailsExtensions.ErrorCodeFieldName] =
                         exception => exception.ErrorCode,
                 })
+            .AddExceptionMapping<EmptyQuestionEdit>(
+                StatusCodes.Status422UnprocessableEntity,
+                "quaestura.question_would_be_empty",
+                "The edit would leave the question without a stem or picture.",
+                new Dictionary<string, Func<EmptyQuestionEdit, object?>>
+                {
+                    [QuaesturaProblemDetailsExtensions.ErrorCodeFieldName] = _ => "QUAESTURA_QUESTION_WOULD_BE_EMPTY",
+                })
             .AddExceptionMapping<QuestionClassificationConflict>(
                 StatusCodes.Status422UnprocessableEntity,
                 "quaestura.question_classification_conflict",
@@ -137,6 +145,15 @@ public static class ServiceMantleComposition
                 {
                     [QuaesturaProblemDetailsExtensions.ErrorCodeFieldName] =
                         exception => exception.ErrorCode,
+                })
+            .AddExceptionMapping<InvalidQuestionClassification>(
+                StatusCodes.Status400BadRequest,
+                "quaestura.validation_failed",
+                "The request failed validation.",
+                new Dictionary<string, Func<InvalidQuestionClassification, object?>>
+                {
+                    [QuaesturaProblemDetailsExtensions.ErrorCodeFieldName] = _ => "QUAESTURA_VALIDATION_FAILED",
+                    [QuaesturaProblemDetailsExtensions.ValidationErrorsFieldName] = exception => exception.Message,
                 })
             .AddExceptionMapping<ValidationException>(
                 StatusCodes.Status400BadRequest,

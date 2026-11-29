@@ -17,7 +17,7 @@ Quaestura 是通用的题库与知识点管理服务：.NET 最小 API、Vue 3 �
 - PR 标题和 commit message 使用英文 conventional commit 格式（`feat:` / `fix:` / `docs:` / `test:` / `refactor:` / `chore:` / `ci:` 等）；subject 说明做了什么，需要时用 body 说明原因。
 - `README.md`、`CONTRIBUTING.md`、`SECURITY.md`、`docs/`、`CONTEXT.md`、代码注释、日志与 API/异常消息等面向使用者的文字使用英文。
 - 从 Ruoyu.Study 继承的中文文档、注释与日志的英文化由 #3 跟踪：新增内容直接用英文；修改现有中文内容时不顺带整篇翻译，翻译不与功能改动混在同一提交。
-- 业务数据值（如 `docs/overview/ApiSpec.md`「Subject and grade values」中的学科、年级取值）与管理端 UI 文案不属于上述翻译范围。
+- 业务数据值（如 `src/Common/Constants/*` 中的学科、年级取值）与管理端 UI 文案不属于上述翻译范围。
 - 代码标识符、配置键、JWT claim、HTTP 路由、命令和路径保持原样。
 
 ## 贡献约定

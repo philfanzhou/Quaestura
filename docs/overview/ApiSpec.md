@@ -56,41 +56,8 @@ A missing or invalid JWT → 401 Unauthorized (returned by the authentication mi
 
 - All ID fields are UUID strings (such as `00000000-0000-0000-0000-000000000001`)
 - All timestamps are ISO 8601 UTC strings (such as `2026-07-02T10:00:00.000Z`)
-- `subject` and `grade` are integers; the tables below define their values
+- Question creation, question search and batch knowledge binding require a subject from 1–9 and a grade from 1–12, as defined by the [shared constants](../../src/Common/Constants/). Each code is checked independently.
 - All messages and error messages are in English
-
-#### Subject and grade values
-
-`subject` is an integer from 1 to 9 and `grade` is an integer from 1 to 12. The Chinese names are the
-business display values (for example in the admin console); the constant names are the English
-identifiers defined for these values.
-
-| `subject` | Chinese name | Constant |
-|------|------|------|
-| 1 | 语文 | `CHINESE` |
-| 2 | 数学 | `MATHEMATICS` |
-| 3 | 英语 | `ENGLISH` |
-| 4 | 物理 | `PHYSICS` |
-| 5 | 化学 | `CHEMISTRY` |
-| 6 | 生物 | `BIOLOGY` |
-| 7 | 历史 | `HISTORY` |
-| 8 | 地理 | `GEOGRAPHY` |
-| 9 | 政治 | `POLITICS` |
-
-| `grade` | Chinese name | Full Chinese name | Constant |
-|------|------|------|------|
-| 1 | 一年级 | 小学一年级 | `GRADE_PRIMARY_1` |
-| 2 | 二年级 | 小学二年级 | `GRADE_PRIMARY_2` |
-| 3 | 三年级 | 小学三年级 | `GRADE_PRIMARY_3` |
-| 4 | 四年级 | 小学四年级 | `GRADE_PRIMARY_4` |
-| 5 | 五年级 | 小学五年级 | `GRADE_PRIMARY_5` |
-| 6 | 六年级 | 小学六年级 | `GRADE_PRIMARY_6` |
-| 7 | 初一 | 初中一年级 | `GRADE_MIDDLE_1` |
-| 8 | 初二 | 初中二年级 | `GRADE_MIDDLE_2` |
-| 9 | 初三 | 初中三年级 | `GRADE_MIDDLE_3` |
-| 10 | 高一 | 高中一年级 | `GRADE_HIGH_1` |
-| 11 | 高二 | 高中二年级 | `GRADE_HIGH_2` |
-| 12 | 高三 | 高中三年级 | `GRADE_HIGH_3` |
 
 ### 1.4 Common query parameters
 
@@ -262,9 +229,10 @@ An omitted, null, empty or whitespace-only `id` creates a question. Any other va
 ```
 
 **Errors**:
-- 400 `QUAESTURA_VALIDATION_FAILED` — field validation failed, including a malformed question ID. A malformed ID leaves the catalog unchanged.
+- 400 `QUAESTURA_VALIDATION_FAILED` — includes a malformed question ID or an out-of-range classification. On edit, only changed classification fields must be in range. Keep an existing legacy code to edit other fields or correct one code at a time. A rejected edit leaves the question and its pictures unchanged. Legacy questions can still be retrieved by ID.
 - 400 `QUAESTURA_VALIDATION_INVALID_IMAGE` — invalid image format/size
 - 404 `QUAESTURA_QUESTION_NOT_FOUND` — the update ID is valid but the question does not exist
+- 422 `QUAESTURA_QUESTION_WOULD_BE_EMPTY` — the edit would remove the last nonblank stem or picture from a question. The entire edit is rejected. An omitted or null stem keeps the stored text, and omitting picture files keeps the existing pictures. An already empty question remains editable.
 - 422 `QUAESTURA_QUESTION_CLASSIFICATION_CONFLICT` — a change of subject or grade conflicts with one or more bound knowledge points. The Problem Details field `conflictingKnowledgePoints` lists every conflicting point in ID order. Each entry has `id`, `name`, `subject` and `grade`. A point with an unspecified subject or grade reports null for that field.
 
 For example, moving a question to grade 8 while it still references a grade 7 point returns a conflict entry such as `{"id":"10000000-0000-0000-0000-000000000001","name":"Angles","subject":2,"grade":7}`. The rejected edit preserves the entire question, including its content, answers, pictures and bindings. Replacement pictures are only uploaded after this check. Editing without changing the classification continues to work even for historical mismatches. The service never automatically removes bindings during an edit.
@@ -361,6 +329,8 @@ Knowledge point details.
 #### POST `/admin/knowledges`
 
 Create or update a knowledge point (updates when id is present, creates when empty).
+
+Omitting `parentId` or sending `null`, an empty string, or whitespace places the point at the root. A nonblank `parentId` must be a valid UUID. A malformed value returns 400 before the point is created or updated.
 
 **Request body**:
 
@@ -893,6 +863,7 @@ Failures never expose driver details, SQL, or connection strings: the PostgreSQL
 | `QUAESTURA_FORBIDDEN_NOT_OWNER` | 403 | Ownership check failed (updating/deleting a tag created by someone else) |
 | `QUAESTURA_QUESTION_NOT_FOUND` | 404 | Question does not exist |
 | `QUAESTURA_QUESTION_CLASSIFICATION_CONFLICT` | 422 | Bound knowledge points conflict with the requested subject or grade |
+| `QUAESTURA_QUESTION_WOULD_BE_EMPTY` | 422 | The edit would leave a previously nonempty question without a stem or picture |
 | `QUAESTURA_KNOWLEDGE_NOT_FOUND` | 404 | Knowledge point does not exist |
 | `QUAESTURA_KNOWLEDGE_DUPLICATE` | 409 | The same (subject, grade, name) already exists |
 | `QUAESTURA_KNOWLEDGE_REFERENCED` | 422 | Knowledge point is referenced and cannot be updated/deleted |

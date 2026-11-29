@@ -114,6 +114,23 @@ public class QuestionServiceAdditionalTests : TestBase
     }
 
     [Fact]
+    public async Task UpdateAsync_ClearingTheLastPictureDiscardsTrackedChanges()
+    {
+        var (question, content) = await _questionService.AddAsync("user", new Question(),
+            new QuestionContent { Analysis = "Original" }, ["diagram.png"], 2, 7);
+        question.Level = 4;
+        content!.Analysis = "Rejected";
+        await Assert.ThrowsAsync<EmptyQuestionEdit>(() => _questionService.UpdateAsync(question, content, []));
+
+        await _dbContext.SaveChangesAsync();
+        _dbContext.ChangeTracker.Clear();
+        var saved = await _questionService.GetAsync(question.Id);
+        Assert.Equal(0, saved!.Value.question.Level);
+        Assert.Contains("diagram.png", saved.Value.question.PicturePaths);
+        Assert.Equal("Original", saved.Value.content!.Analysis);
+    }
+
+    [Fact]
     public async Task UpdateAsync_WithPicturePaths_UpdatesPicturePaths()
     {
         var question = new Question { Subject = 1, Grade = 1 };

@@ -78,11 +78,16 @@ public class QuestionService : IQuestionService
 
     private async Task<bool> ApplyEditAsync(Question entity, QuestionContent? content, Func<Task<List<string>?>> getPicturePaths)
     {
-        // The caller may have edited a tracked entity. Read the persisted classification
-        // after taking the question lock shared with all binding changes.
-        var stored = await _dbContext.Questions.AsNoTracking().SingleOrDefaultAsync(q => q.Id == entity.Id);
+        // Compare the edit to persisted values under the question lock, even when the caller
+        // has already modified the entities tracked by this context.
+        var stored = await (
+            from question in _dbContext.Questions.AsNoTracking()
+            where question.Id == entity.Id
+            join detail in _dbContext.QuestionContents.AsNoTracking() on question.Id equals detail.QuestionId into details
+            from detail in details.DefaultIfEmpty()
+            select new { Question = question, Stem = detail == null ? null : detail.Content }).SingleOrDefaultAsync();
         if (stored == null) return false;
-        if (stored.Subject != entity.Subject || stored.Grade != entity.Grade)
+        if (stored.Question.Subject != entity.Subject || stored.Question.Grade != entity.Grade)
         {
             var conflicts = await _dbContext.QuestionKnowledges
                 .Where(r => r.QuestionId == entity.Id)
@@ -93,18 +98,24 @@ public class QuestionService : IQuestionService
                 .ToListAsync();
             if (conflicts.Count > 0)
             {
-                // A caller can reuse entities returned by GetAsync. Discard their pending
-                // edits so a later SaveChanges in this scope cannot flush a rejected edit.
-                if (_dbContext.Entry(entity).State != EntityState.Detached)
-                    await _dbContext.Entry(entity).ReloadAsync();
-                if (content != null && _dbContext.Entry(content).State != EntityState.Detached)
-                    await _dbContext.Entry(content).ReloadAsync();
+                await DiscardEditAsync(entity, content);
                 throw new QuestionClassificationConflict(conflicts);
             }
         }
 
         var picturePaths = await getPicturePaths();
-        var existing = _dbContext.Questions.Local.FirstOrDefault(q => q.Id == entity.Id) ?? _dbContext.Attach(stored).Entity;
+        var existing = _dbContext.Questions.Local.FirstOrDefault(q => q.Id == entity.Id) ?? _dbContext.Attach(stored.Question).Entity;
+        var existingContent = await _dbContext.QuestionContents.FindAsync(entity.Id);
+        var stem = content?.Content ?? existingContent?.Content;
+        var paths = existing.PicturePaths;
+        if (picturePaths != null)
+            paths = picturePaths.Count == 0 ? null : JsonSerializer.Serialize(picturePaths);
+        if (!HasContent(stem, paths) && HasContent(stored.Stem, stored.Question.PicturePaths))
+        {
+            await DiscardEditAsync(existing, existingContent);
+            throw new EmptyQuestionEdit();
+        }
+
         existing.Level = entity.Level;
         existing.Type = entity.Type;
         existing.Width = entity.Width;
@@ -113,12 +124,8 @@ public class QuestionService : IQuestionService
         existing.Subject = entity.Subject;
         existing.StudentId = entity.StudentId;
         existing.UpdatedAt = DateTimeOffset.UtcNow;
-        if (picturePaths != null)
-        {
-            existing.PicturePaths = picturePaths.Count == 0 ? null : JsonSerializer.Serialize(picturePaths);
-        }
+        existing.PicturePaths = paths;
 
-        var existingContent = await _dbContext.QuestionContents.FindAsync(entity.Id);
         if (content != null)
         {
             if (existingContent == null)
@@ -128,7 +135,7 @@ public class QuestionService : IQuestionService
             }
             else
             {
-                existingContent.Content = content.Content ?? existingContent.Content;
+                existingContent.Content = stem;
                 existingContent.CorrectAnswer = content.CorrectAnswer ?? existingContent.CorrectAnswer;
                 existingContent.Analysis = content.Analysis ?? existingContent.Analysis;
             }
@@ -136,6 +143,30 @@ public class QuestionService : IQuestionService
 
         await _dbContext.SaveChangesAsync();
         return true;
+    }
+
+    private static bool HasContent(string? stem, string? paths)
+    {
+        if (!string.IsNullOrWhiteSpace(stem)) return true;
+        if (string.IsNullOrWhiteSpace(paths)) return false;
+        try
+        {
+            return JsonSerializer.Deserialize<List<string>>(paths)?.Any(p => !string.IsNullOrWhiteSpace(p)) == true;
+        }
+        catch (JsonException)
+        {
+            // A malformed historical path list supplies no usable picture.
+            return false;
+        }
+    }
+
+    private async Task DiscardEditAsync(Question question, QuestionContent? content)
+    {
+        // Callers may reuse tracked entities. A later SaveChanges must not flush a rejected edit.
+        if (_dbContext.Entry(question).State != EntityState.Detached)
+            await _dbContext.Entry(question).ReloadAsync();
+        if (content != null && _dbContext.Entry(content).State != EntityState.Detached)
+            await _dbContext.Entry(content).ReloadAsync();
     }
 
     public Task<(List<QuestionWithContent> items, int totalPages, int totalCount)> SearchAsync(

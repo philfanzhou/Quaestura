@@ -15,9 +15,9 @@ internal static class KnowledgeReferences
         if (db.Database.IsNpgsql())
         {
             await db.Database.ExecuteSqlInterpolatedAsync($"SELECT id FROM knowledge WHERE id = {id} FOR UPDATE");
-            var tracked = db.Knowledges.Local.FirstOrDefault(k => k.Id == id);
-            if (tracked != null) await db.Entry(tracked).ReloadAsync();
         }
+        var tracked = db.Knowledges.Local.FirstOrDefault(k => k.Id == id);
+        if (tracked != null) await db.Entry(tracked).ReloadAsync();
         return await db.Knowledges.FindAsync(id);
     }
 

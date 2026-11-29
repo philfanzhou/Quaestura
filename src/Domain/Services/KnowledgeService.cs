@@ -65,22 +65,26 @@ public class KnowledgeService : IKnowledgeService
 
     public async Task<(bool success, bool isReferenced, bool wouldCreateCycle)> UpdateAsync(Knowledge knowledge, string userId)
     {
-        // Binding a question acquires this same row lock. Check the reference flag under
-        // the lock so an edit cannot slip through just after the first question is bound.
         await using var transaction = _dbContext.Database.IsNpgsql() && _dbContext.Database.CurrentTransaction == null
             ? await _dbContext.Database.BeginTransactionAsync() : null;
+        if (_dbContext.Database.IsNpgsql())
+        {
+            // Lock before reading the hierarchy. Moves in separate branches can form a cycle
+            // together even when the edited rows and their proposed parents are all distinct.
+            await _dbContext.Database.ExecuteSqlRawAsync(
+                "SELECT pg_advisory_xact_lock(hashtext('quaestura'), hashtext('knowledge.parent_id'))");
+        }
+
+        // Keep the proposed values when the caller edited a tracked point in place.
+        var entry = _dbContext.Entry(knowledge);
+        if (entry.State != EntityState.Detached) knowledge = (Knowledge)entry.CurrentValues.ToObject();
         var existing = await KnowledgeReferences.FindForUpdateAsync(_dbContext, knowledge.Id);
         if (existing == null) return (false, false, false);
 
         if (existing.IsReferenced) return (false, true, false);
-        if (knowledge.ParentId.HasValue)
-        {
-            var parent = await _dbContext.Knowledges.FindAsync(knowledge.ParentId.Value);
-            if (parent != null && WouldCreateCycle(knowledge.Id, knowledge.ParentId.Value, parent))
-            {
-                return (false, false, true);
-            }
-        }
+        if (knowledge.ParentId is Guid parentId && existing.ParentId != parentId
+            && await WouldCreateCycleAsync(existing.Id, parentId))
+            return (false, false, true);
 
         existing.Name = knowledge.Name;
         existing.ParentId = knowledge.ParentId;
@@ -140,20 +144,15 @@ public class KnowledgeService : IKnowledgeService
         return (items, totalPages, totalCount);
     }
 
-    private static bool WouldCreateCycle(Guid targetId, Guid parentId, Knowledge parent)
+    private async Task<bool> WouldCreateCycleAsync(Guid targetId, Guid parentId)
     {
-        if (parentId == targetId) return true;
-
-        var visited = new HashSet<Guid>();
-        var current = parent;
-
-        while (current.ParentId.HasValue)
+        var visited = new HashSet<Guid> { targetId };
+        Guid? current = parentId;
+        while (current is Guid id)
         {
-            if (!visited.Add(current.Id)) break;
-            if (current.ParentId.Value == targetId) return true;
-
-            current = current.Parent;
-            if (current == null) break;
+            if (!visited.Add(id)) return true;
+            current = await _dbContext.Knowledges.Where(k => k.Id == id)
+                .Select(k => k.ParentId).SingleOrDefaultAsync();
         }
 
         return false;

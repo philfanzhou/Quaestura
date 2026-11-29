@@ -13,7 +13,6 @@ public interface IQuestionKnowledgeService
     Task<int> TagAsync(Guid questionId, IList<(Guid knowledgeId, double weight)> tags, int subject, int grade);
     Task<bool> RemoveAllTagsAsync(Guid questionId);
     Task<List<QuestionKnowledge>> GetByQuestionAsync(Guid questionId);
-    Task<List<Guid>> GetQuestionsByTagAsync(Guid knowledgeId);
     Task<(List<Guid> questionIds, int totalCount)> GetQuestionsByTagAsync(Guid knowledgeId, int page, int size);
 }
 
@@ -102,15 +101,6 @@ public class QuestionKnowledgeService : IQuestionKnowledgeService
         return await _dbContext.QuestionKnowledges
             .Where(qk => qk.QuestionId == questionId)
             .Include(qk => qk.Question)
-            .ToListAsync();
-    }
-
-    public async Task<List<Guid>> GetQuestionsByTagAsync(Guid knowledgeId)
-    {
-        return await _dbContext.QuestionKnowledges
-            .Where(qk => qk.KnowledgeId == knowledgeId)
-            .Select(qk => qk.QuestionId)
-            .Distinct()
             .ToListAsync();
     }
 

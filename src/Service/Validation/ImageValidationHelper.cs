@@ -28,29 +28,6 @@ public static class ImageValidationHelper
     };
 
     /// <summary>
-    /// Validate a single image's binary content.
-    /// </summary>
-    public static void ValidateImage(byte[] imageData)
-    {
-        if (imageData == null || imageData.Length == 0)
-        {
-            throw new InvalidOperationException("Image data is empty");
-        }
-
-        if (imageData.Length > MaxFileSizeBytes)
-        {
-            throw new InvalidOperationException(
-                $"Image size exceeds {MaxFileSizeBytes / 1024 / 1024}MB");
-        }
-
-        if (!IsValidImageMagicNumber(imageData))
-        {
-            throw new InvalidOperationException(
-                "Image format not supported, only JPEG, PNG, GIF, WebP, BMP are allowed");
-        }
-    }
-
-    /// <summary>
     /// Validate a single uploaded file. Reads bytes from the IFormFile stream.
     /// </summary>
     public static byte[] ReadAndValidate(IFormFile file)
@@ -77,19 +54,6 @@ public static class ImageValidationHelper
         }
 
         return bytes;
-    }
-
-    /// <summary>
-    /// Validate a batch of image byte arrays.
-    /// </summary>
-    public static void ValidateImages(IList<byte[]> images)
-    {
-        if (images == null || images.Count == 0) return;
-
-        foreach (var image in images)
-        {
-            ValidateImage(image);
-        }
     }
 
     private static bool IsValidImageMagicNumber(byte[] data)

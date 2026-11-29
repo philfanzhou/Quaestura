@@ -58,17 +58,4 @@ public static class ThumbnailHelper
         return false;
     }
 
-    /// <summary>
-    /// Deletes the original image + thumbnails of all sizes
-    /// </summary>
-    public static async Task DeleteWithThumbnailsAsync(string objectPath, IOssService ossService)
-    {
-        var thumbnailPaths = GetAllThumbnailPaths(objectPath);
-        foreach (var thumbPath in thumbnailPaths)
-        {
-            await ossService.DeleteAsync(thumbPath);
-        }
-        await ossService.DeleteAsync(objectPath);
-    }
-
 }

@@ -197,7 +197,7 @@ Images and other binary files are stored in SeaweedFS (S3-compatible, port 8333)
 {year}/{month}/{day}/{guid}/{filename}
 ```
 
-Generated automatically by `IOssService.UploadAsync`; callers do not need to handle it.
+Generated automatically by `IOssService` when pictures are uploaded (`UploadManyAsync`); callers do not need to handle it.
 
 ### Bucket namespace
 

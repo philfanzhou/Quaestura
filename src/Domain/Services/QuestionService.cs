@@ -15,9 +15,7 @@ public interface IQuestionService
 {
     Task<(Question question, QuestionContent? content)> AddAsync(string userId, Question entity, QuestionContent? content, List<string> picturePaths, int subject, int grade);
     Task<(Question question, QuestionContent? content)?> GetAsync(Guid id);
-    Task<bool> UpdateAsync(Question entity, QuestionContent? content, List<string>? picturePaths = null);
     Task<bool> UpdateWithPicturesAsync(Question entity, QuestionContent? content, Func<Task<List<string>?>> getPicturePaths);
-    Task<(List<QuestionWithContent> items, int totalPages, int totalCount)> SearchAsync(string? keyword, int? level, int? type, int subject, int grade, int page, int size);
     Task<List<QuestionWithContent>> GetByIdsAsync(List<Guid> ids);
     Task<bool> DeleteAsync(Guid id);
 }
@@ -70,9 +68,6 @@ public class QuestionService : IQuestionService
         var content = await _dbContext.QuestionContents.FindAsync(id);
         return (question, content);
     }
-
-    public Task<bool> UpdateAsync(Question entity, QuestionContent? content, List<string>? picturePaths = null) =>
-        UpdateWithPicturesAsync(entity, content, () => Task.FromResult(picturePaths));
 
     public Task<bool> UpdateWithPicturesAsync(Question entity, QuestionContent? content, Func<Task<List<string>?>> getPicturePaths) =>
         KnowledgeReferences.ChangeAsync(_dbContext, entity.Id, [], () => ApplyEditAsync(entity, content, getPicturePaths));
@@ -175,10 +170,6 @@ public class QuestionService : IQuestionService
             await _dbContext.Entry(content).ReloadAsync();
     }
 
-    public Task<(List<QuestionWithContent> items, int totalPages, int totalCount)> SearchAsync(
-        string? keyword, int? level, int? type, int subject, int grade, int page, int size) =>
-        new QuestionSearch(_dbContext).SearchAsync(keyword, level, type, subject, grade, page, size);
-
     public async Task<List<QuestionWithContent>> GetByIdsAsync(List<Guid> ids)
     {
         var questions = await _dbContext.Questions
@@ -214,12 +205,6 @@ public class QuestionWithContent
     public Question Question { get; set; } = null!;
     public QuestionContent? Content { get; set; }
 
-    public List<string> GetPicturePaths()
-    {
-        if (string.IsNullOrEmpty(Question.PicturePaths))
-            return new List<string>();
-        return JsonSerializer.Deserialize<List<string>>(Question.PicturePaths) ?? new List<string>();
-    }
 }
 
 /// <summary>
@@ -227,13 +212,8 @@ public class QuestionWithContent
 /// </summary>
 public interface IOssQuestionService
 {
-    Task<string> UploadPictureAsync(Stream stream, string fileName, string contentType);
     Task<List<string>> UploadPicturesAsync(IEnumerable<(Stream stream, string fileName, string contentType)> pictures);
-    Task<Stream> DownloadPictureAsync(string path);
-    Task<List<Stream>> DownloadPicturesAsync(IEnumerable<string> paths);
-    Task<bool> DeletePictureAsync(string path);
     Task<int> DeletePicturesAsync(IEnumerable<string> paths);
-    Task<string> GetPictureUrl(string path);
     Task<List<string>> GetPictureUrls(IEnumerable<string> paths);
 }
 
@@ -246,39 +226,14 @@ public class OssQuestionService : IOssQuestionService
         _ossService = ossService;
     }
 
-    public async Task<string> UploadPictureAsync(Stream stream, string fileName, string contentType)
-    {
-        return await _ossService.UploadAsync(stream, fileName, contentType, OssBucket.Questions);
-    }
-
     public async Task<List<string>> UploadPicturesAsync(IEnumerable<(Stream stream, string fileName, string contentType)> pictures)
     {
         return await _ossService.UploadManyAsync(pictures, OssBucket.Questions);
     }
 
-    public async Task<Stream> DownloadPictureAsync(string path)
-    {
-        return await _ossService.DownloadAsync(path);
-    }
-
-    public async Task<List<Stream>> DownloadPicturesAsync(IEnumerable<string> paths)
-    {
-        return await _ossService.DownloadManyAsync(paths);
-    }
-
-    public async Task<bool> DeletePictureAsync(string path)
-    {
-        return await _ossService.DeleteAsync(path);
-    }
-
     public async Task<int> DeletePicturesAsync(IEnumerable<string> paths)
     {
         return await _ossService.DeleteManyAsync(paths);
-    }
-
-    public async Task<string> GetPictureUrl(string path)
-    {
-        return await _ossService.GetPresignedUrlAsync(path);
     }
 
     public async Task<List<string>> GetPictureUrls(IEnumerable<string> paths)

@@ -329,6 +329,8 @@ Knowledge point details.
 
 Create or update a knowledge point (updates when id is present, creates when empty).
 
+Omitting `parentId` or sending `null`, an empty string, or whitespace places the point at the root. A nonblank `parentId` must be a valid UUID. A malformed value returns 400 before the point is created or updated.
+
 **Request body**:
 
 ```json

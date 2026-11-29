@@ -13,6 +13,53 @@ namespace Quaestura.Tests.Integration;
 public sealed class KnowledgeHierarchyTests(QuaesturaApiFactory factory) : IClassFixture<QuaesturaApiFactory>
 {
     [Fact]
+    public async Task MalformedParentOnCreateReturnsBadRequestWithoutAddingAPoint()
+    {
+        using var client = CreateClient();
+        var before = await client.GetFromJsonAsync<JsonObject>("/admin/knowledges");
+
+        using var response = await client.PostAsJsonAsync("/admin/knowledges",
+            new { name = "Uncreated point", parentId = "bad-parent" });
+        await AssertInvalidParentAsync(response);
+
+        var after = await client.GetFromJsonAsync<JsonObject>("/admin/knowledges");
+        Assert.Equal((int)before!["total"]!, (int)after!["total"]!);
+    }
+
+    [Fact]
+    public async Task MalformedParentOnEditPreservesTheOriginalParentAndFields()
+    {
+        using var client = CreateClient();
+        var parent = await CreateAsync(client, "Fractions");
+        var child = await CreateAsync(client, "Proper fractions", parent);
+        var before = await ReadAsync(client, child);
+        Assert.Equal(parent.ToString(), (string?)before["parentId"]);
+
+        using var response = await client.PostAsJsonAsync("/admin/knowledges", new
+        {
+            id = child, parentId = parent.ToString()[..^1], name = "Rejected",
+            description = "Rejected description", subject = 3, grade = 8
+        });
+        await AssertInvalidParentAsync(response);
+        Assert.True(JsonNode.DeepEquals(before, await ReadAsync(client, child)));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    public async Task BlankParentMovesAnExistingChildToRoot(string parentId)
+    {
+        using var client = CreateClient();
+        var parent = await CreateAsync(client, $"Parent-{Guid.NewGuid()}");
+        var child = await CreateAsync(client, $"Child-{Guid.NewGuid()}", parent);
+
+        using var response = await client.PostAsJsonAsync("/admin/knowledges",
+            new { id = child, parentId, name = "Moved to root" });
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Null((await ReadAsync(client, child))["parentId"]);
+    }
+
+    [Fact]
     public async Task MovingUnderSelfOrAnyDescendantRejectsTheEntireEdit()
     {
         using var client = CreateClient();
@@ -106,5 +153,12 @@ public sealed class KnowledgeHierarchyTests(QuaesturaApiFactory factory) : IClas
         Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
         var problem = await response.Content.ReadFromJsonAsync<JsonObject>();
         Assert.Equal("QUAESTURA_KNOWLEDGE_CYCLE", (string?)problem!["quaesturaErrorCode"]);
+    }
+
+    private static async Task AssertInvalidParentAsync(HttpResponseMessage response)
+    {
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var problem = await response.Content.ReadFromJsonAsync<JsonObject>();
+        Assert.Equal("QUAESTURA_VALIDATION_FAILED", (string?)problem!["quaesturaErrorCode"]);
     }
 }

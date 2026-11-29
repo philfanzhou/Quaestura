@@ -119,6 +119,14 @@ public static class KnowledgeEndpoints
         if (!validation.IsValid)
             throw new ValidationException(validation.Errors);
 
+        Guid? parentId = null;
+        if (!string.IsNullOrWhiteSpace(request.ParentId))
+        {
+            if (!Guid.TryParse(request.ParentId, out var parsedParentId))
+                throw new ValidationException("parentId must be a valid UUID");
+            parentId = parsedParentId;
+        }
+
         var knowledge = new Knowledge
         {
             Id = string.IsNullOrWhiteSpace(request.Id) || !Guid.TryParse(request.Id, out var parsedId)
@@ -126,8 +134,7 @@ public static class KnowledgeEndpoints
                 : parsedId,
             Name = request.Name,
             Description = request.Description,
-            ParentId = string.IsNullOrWhiteSpace(request.ParentId) ? null
-                : Guid.TryParse(request.ParentId, out var parentId) ? parentId : null,
+            ParentId = parentId,
             Subject = request.Subject,
             Grade = request.Grade,
         };

@@ -1,4 +1,6 @@
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
+using Quaestura.Database;
 using Quaestura.Database.Entity;
 using Quaestura.Domain.Services;
 using Xunit;
@@ -8,6 +10,66 @@ namespace Quaestura.Tests.Database;
 [Collection(MigrationIntegrationCollection.Name)]
 public sealed class KnowledgeReferenceTests(PostgreSqlMigrationFixture fixture)
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ReclassificationAndBindingSerializeInEitherOrder(bool bindFirst)
+    {
+        var database = await fixture.CreateDatabaseAsync();
+        try
+        {
+            await using var verify = fixture.CreateContext(database);
+            await verify.Database.MigrateAsync();
+            var question = new Question { Subject = 2, Grade = 7 };
+            var point = new Knowledge { Name = "Angles", Subject = 2, Grade = 7 };
+            verify.AddRange(question, point);
+            await verify.SaveChangesAsync();
+
+            await using var first = fixture.CreateContext(database);
+            await using var second = fixture.CreateContext(database);
+            await second.Database.OpenConnectionAsync();
+            var waiter = ((NpgsqlConnection)second.Database.GetDbConnection()).ProcessID;
+            await using var transaction = await first.Database.BeginTransactionAsync();
+            Task<bool> Edit(QuaesturaDbContext db) => new QuestionService(db).UpdateAsync(
+                new Question { Id = question.Id, Subject = 2, Grade = 8 }, new QuestionContent { Content = "Edited" });
+            Task<int> Bind(QuaesturaDbContext db) => new QuestionKnowledgeService(db).TagAsync(question.Id, [(point.Id, 1)], 2, 7);
+
+            if (bindFirst)
+            {
+                Assert.Equal(1, await Bind(first));
+                var edit = Edit(second);
+                await WaitForBlockAsync(verify, waiter);
+                await transaction.CommitAsync();
+                var conflict = await Assert.ThrowsAsync<QuestionClassificationConflict>(() => edit);
+                Assert.Equal(point.Id, Assert.Single(conflict.Points).Id);
+            }
+            else
+            {
+                Assert.True(await Edit(first));
+                var bind = Bind(second);
+                await WaitForBlockAsync(verify, waiter);
+                await transaction.CommitAsync();
+                Assert.Equal(0, await bind);
+            }
+            Assert.Equal(bindFirst ? 7 : 8, await verify.Questions.Select(q => q.Grade).SingleAsync());
+            Assert.Equal(bindFirst, await verify.QuestionKnowledges.AnyAsync());
+            Assert.Equal(bindFirst, await verify.Knowledges.Select(k => k.IsReferenced).SingleAsync());
+            Assert.Equal(!bindFirst, await verify.QuestionContents.AnyAsync());
+        }
+        finally
+        {
+            await fixture.DropDatabaseAsync(database);
+        }
+    }
+
+    private static async Task WaitForBlockAsync(QuaesturaDbContext observer, int waiter)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        while (await observer.Database.SqlQuery<int>(
+            $"SELECT cardinality(pg_blocking_pids({waiter})) AS \"Value\"").SingleAsync(timeout.Token) == 0)
+            await Task.Delay(20, timeout.Token);
+    }
+
     [Fact]
     public async Task ConcurrentApprovalsApplyExactlyOneSnapshotAndKeepTheBinding()
     {

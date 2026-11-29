@@ -620,7 +620,7 @@ Create or update a tag (updates when id is present, creates when empty).
 
 #### DELETE `/admin/tags/{id}`
 
-Delete a tag (only allowed when `usageCount == 0`).
+Delete a tag only when no questions reference it. The `usageCount` returned by tag detail and list endpoints counts current question–tag bindings. Popularity sorting uses this same count before pagination. Deleting a question immediately removes its contribution once the deletion commits. A concurrent binding that commits first protects the tag and deletion returns 422.
 
 **Role**: teacher / assistant / admin
 

@@ -95,7 +95,7 @@ Approval writes the decision and knowledge text in one transaction. The request 
 | `description` | TEXT | NULL | Description |
 | `created_by` | VARCHAR(36) | NULL | Creator ID (written from the JWT `sub` claim; used for ownership checks) |
 | `created_at` | TIMESTAMPTZ | NOT NULL | Creation time |
-| `usage_count` | INT | NOT NULL DEFAULT 0 | Reference count (used for popularity sorting and pre-delete checks) |
+| `usage_count` | INT | NOT NULL | Legacy counter, initialized to zero for new tags |
 
 **Indexes**:
 - `IX_tag_name` UNIQUE (name) — a plain, case-sensitive unique index; case-insensitive uniqueness is enforced by the application-level check in `TagService`
@@ -103,7 +103,8 @@ Approval writes the decision and knowledge text in one transaction. The request 
 **Design notes**:
 - Parallel to `knowledge` (not tied to subject/grade), so tags can be reused across subjects and grades
 - No hierarchy (no parent_id)
-- `usage_count` is maintained automatically as `question_tag` rows are added/removed; deletion requires `usage_count == 0`
+- Tag detail, list ordering and deletion checks use the actual `question_tag` rows. Each question can contribute at most once. The existing index on `tag_id` supports these reads.
+- This change requires no migration or backfill. The current service leaves existing legacy counters untouched. Before reverting to a version that relies on them, stop writers and recompute every `tag.usage_count` from `question_tag`, including zero for unused tags.
 - `created_by` is written by the server from the JWT and cannot be forged by clients; updates/deletes require `created_by == current userId` (strict ownership, see [Authentication.md](../development/Authentication.md))
 
 #### question_tag (question–tag association)

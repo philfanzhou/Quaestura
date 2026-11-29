@@ -26,10 +26,19 @@ public class TagService : ITagService
         _dbContext = dbContext;
     }
 
-    public async Task<Tag?> GetAsync(Guid id)
+    // Project read results so computed counts are never written to the legacy column.
+    private IQueryable<Tag> TagsWithUsage() => _dbContext.Tags.AsNoTracking().Select(t => new Tag
     {
-        return await _dbContext.Tags.FindAsync(id);
-    }
+        Id = t.Id,
+        Name = t.Name,
+        Color = t.Color,
+        Description = t.Description,
+        CreatedBy = t.CreatedBy,
+        CreatedAt = t.CreatedAt,
+        UsageCount = t.QuestionTags.Count()
+    });
+
+    public Task<Tag?> GetAsync(Guid id) => TagsWithUsage().SingleOrDefaultAsync(t => t.Id == id);
 
     public async Task<(List<Tag> items, int totalPages, int totalCount)> ListAsync(int page, int size, string? name, string? sortBy)
     {
@@ -37,7 +46,7 @@ public class TagService : ITagService
         if (size < 1) size = 10;
         if (size > 100) size = 100;
 
-        var query = _dbContext.Tags.AsQueryable();
+        var query = TagsWithUsage();
 
         if (!string.IsNullOrWhiteSpace(name))
         {
@@ -106,14 +115,15 @@ public class TagService : ITagService
         return (true, false);
     }
 
-    public async Task<(bool success, bool isReferenced)> DeleteAsync(Guid id)
-    {
-        var tag = await _dbContext.Tags.FindAsync(id);
-        if (tag == null) return (false, false);
-        if (tag.UsageCount > 0) return (false, true);
+    public Task<(bool success, bool isReferenced)> DeleteAsync(Guid id) =>
+        TagBindings.ChangeAsync(_dbContext, [id], async () =>
+        {
+            var tag = await _dbContext.Tags.SingleOrDefaultAsync(t => t.Id == id);
+            if (tag == null) return (false, false);
+            if (await _dbContext.QuestionTags.AnyAsync(r => r.TagId == id)) return (false, true);
 
-        _dbContext.Tags.Remove(tag);
-        await _dbContext.SaveChangesAsync();
-        return (true, false);
-    }
+            _dbContext.Tags.Remove(tag);
+            await _dbContext.SaveChangesAsync();
+            return (true, false);
+        });
 }

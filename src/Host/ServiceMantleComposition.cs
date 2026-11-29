@@ -146,6 +146,15 @@ public static class ServiceMantleComposition
                     [QuaesturaProblemDetailsExtensions.ErrorCodeFieldName] =
                         exception => exception.ErrorCode,
                 })
+            .AddExceptionMapping<InvalidQuestionClassification>(
+                StatusCodes.Status400BadRequest,
+                "quaestura.validation_failed",
+                "The request failed validation.",
+                new Dictionary<string, Func<InvalidQuestionClassification, object?>>
+                {
+                    [QuaesturaProblemDetailsExtensions.ErrorCodeFieldName] = _ => "QUAESTURA_VALIDATION_FAILED",
+                    [QuaesturaProblemDetailsExtensions.ValidationErrorsFieldName] = exception => exception.Message,
+                })
             .AddExceptionMapping<ValidationException>(
                 StatusCodes.Status400BadRequest,
                 "quaestura.validation_failed",

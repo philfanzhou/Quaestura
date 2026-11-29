@@ -1,5 +1,7 @@
 using System;
 using FluentValidation;
+using Quaestura.Common.Constants;
+using Quaestura.Domain.Services;
 using Quaestura.Service.Models;
 
 namespace Quaestura.Service.Validation;
@@ -52,10 +54,10 @@ public class BatchTagKnowledgeRequestValidator : AbstractValidator<BatchTagKnowl
             .NotEmpty().WithMessage("KnowledgeId is required");
 
         RuleFor(x => x.Subject)
-            .GreaterThan(0).WithMessage("Subject must be greater than 0");
+            .Must(SubjectConstants.IsValid).WithMessage(InvalidQuestionClassification.SubjectMessage);
 
         RuleFor(x => x.Grade)
-            .GreaterThan(0).WithMessage("Grade must be greater than 0");
+            .Must(GradeConstants.IsValid).WithMessage(InvalidQuestionClassification.GradeMessage);
     }
 }
 

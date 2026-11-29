@@ -12,6 +12,7 @@ public sealed class QuestionSearch(QuaesturaDbContext db)
     public async Task<(List<QuestionWithContent> items, int totalPages, int totalCount)> SearchAsync(
         string? keyword, int? level, int? type, int subject, int grade, int page, int size, Guid? tagId = null)
     {
+        if (InvalidQuestionClassification.Check(subject, grade) is { } error) throw error;
         if (page < 1) page = 1;
         if (size < 1) size = 10;
         if (size > 100) size = 100;

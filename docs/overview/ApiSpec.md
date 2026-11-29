@@ -56,7 +56,7 @@ A missing or invalid JWT → 401 Unauthorized (returned by the authentication mi
 
 - All ID fields are UUID strings (such as `00000000-0000-0000-0000-000000000001`)
 - All timestamps are ISO 8601 UTC strings (such as `2026-07-02T10:00:00.000Z`)
-- `subject` and `grade` are integers defined by the [`Quaestura.Common` shared constants](../../src/Common/Constants/)
+- Question creation, question search and batch knowledge binding require a subject from 1–9 and a grade from 1–12, as defined by the [shared constants](../../src/Common/Constants/). Each code is checked independently.
 - All messages and error messages are in English
 
 ### 1.4 Common query parameters
@@ -229,7 +229,7 @@ An omitted, null, empty or whitespace-only `id` creates a question. Any other va
 ```
 
 **Errors**:
-- 400 `QUAESTURA_VALIDATION_FAILED` — field validation failed, including a malformed question ID. A malformed ID leaves the catalog unchanged.
+- 400 `QUAESTURA_VALIDATION_FAILED` — includes a malformed question ID or an out-of-range classification. On edit, only changed classification fields must be in range. Keep an existing legacy code to edit other fields or correct one code at a time. A rejected edit leaves the question and its pictures unchanged. Legacy questions can still be retrieved by ID.
 - 400 `QUAESTURA_VALIDATION_INVALID_IMAGE` — invalid image format/size
 - 404 `QUAESTURA_QUESTION_NOT_FOUND` — the update ID is valid but the question does not exist
 - 422 `QUAESTURA_QUESTION_WOULD_BE_EMPTY` — the edit would remove the last nonblank stem or picture from a question. The entire edit is rejected. An omitted or null stem keeps the stored text, and omitting picture files keeps the existing pictures. An already empty question remains editable.

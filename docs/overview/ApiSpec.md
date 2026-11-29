@@ -357,7 +357,7 @@ Create or update a knowledge point (updates when id is present, creates when emp
 - 400 `QUAESTURA_VALIDATION_FAILED`
 - 409 `QUAESTURA_KNOWLEDGE_DUPLICATE` — the same (subject, grade, name) already exists
 - 422 `QUAESTURA_KNOWLEDGE_REFERENCED` — referenced by questions, cannot be updated
-- 422 `QUAESTURA_KNOWLEDGE_CYCLE` — the parent change would create a cycle
+- 422 `QUAESTURA_KNOWLEDGE_CYCLE` — the new parent is the point itself, one of its descendants, or a point whose ancestor chain already contains a cycle. The entire edit is rejected, including changes to other fields. Existing parent links are checked only when a move is requested.
 
 #### DELETE `/admin/knowledges/{id}`
 

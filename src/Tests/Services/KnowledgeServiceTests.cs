@@ -97,6 +97,22 @@ public class KnowledgeServiceTests : TestBase
     }
 
     [Fact]
+    public async Task UpdateAsync_RejectedTrackedEditCannotBeSavedLater()
+    {
+        var point = new Knowledge { Name = "Original" };
+        await _knowledgeService.AddAsync(point, "creator");
+        point.ParentId = point.Id;
+        point.Name = "Rejected";
+
+        Assert.Equal((false, false, true), await _knowledgeService.UpdateAsync(point, "editor"));
+        await _dbContext.SaveChangesAsync();
+        var saved = await _dbContext.Knowledges.AsNoTracking().SingleAsync();
+        Assert.Null(saved.ParentId);
+        Assert.Equal("Original", saved.Name);
+        Assert.Null(saved.UpdatedAt);
+    }
+
+    [Fact]
     public async Task UpdateAsync_ReferencedKnowledge_ReturnsReferencedFlag()
     {
         var knowledge = new Knowledge { Name = "RefTest", Subject = 1, Grade = 1, IsReferenced = true };

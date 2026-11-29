@@ -11,6 +11,51 @@ namespace Quaestura.Tests.Database;
 public sealed class KnowledgeReferenceTests(PostgreSqlMigrationFixture fixture)
 {
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ConcurrentMovesBetweenTwoBranchesCommitOnlyOne(bool throughChildren)
+    {
+        var database = await fixture.CreateDatabaseAsync();
+        try
+        {
+            await using var verify = fixture.CreateContext(database);
+            await verify.Database.MigrateAsync();
+            var a = new Knowledge { Name = "A" };
+            var b = new Knowledge { Name = "B" };
+            var childA = new Knowledge { Name = "Child A", ParentId = a.Id };
+            var childB = new Knowledge { Name = "Child B", ParentId = b.Id };
+            verify.AddRange(a, b, childA, childB);
+            await verify.SaveChangesAsync();
+
+            await using var first = fixture.CreateContext(database);
+            await using var second = fixture.CreateContext(database);
+            await second.Database.OpenConnectionAsync();
+            var waiter = ((NpgsqlConnection)second.Database.GetDbConnection()).ProcessID;
+            await using var transaction = await first.Database.BeginTransactionAsync();
+            var moveA = new Knowledge { Id = a.Id, Name = "Moved A", ParentId = throughChildren ? childB.Id : b.Id };
+            var moveB = new Knowledge { Id = b.Id, Name = "Moved B", ParentId = throughChildren ? childA.Id : a.Id };
+            Assert.Equal((true, false, false), await new KnowledgeService(first).UpdateAsync(moveA, "first"));
+            var competing = new KnowledgeService(second).UpdateAsync(moveB, "second");
+            await WaitForBlockAsync(verify, waiter);
+            await transaction.CommitAsync();
+            Assert.Equal((false, false, true), await competing);
+
+            var points = await verify.Knowledges.AsNoTracking().ToDictionaryAsync(k => k.Id);
+            Assert.Equal(moveA.ParentId, points[a.Id].ParentId);
+            Assert.Equal("Moved A", points[a.Id].Name);
+            Assert.Null(points[b.Id].ParentId);
+            Assert.Equal("B", points[b.Id].Name);
+            Assert.Null(points[b.Id].UpdatedAt);
+            Assert.Equal(a.Id, points[childA.Id].ParentId);
+            Assert.Equal(b.Id, points[childB.Id].ParentId);
+        }
+        finally
+        {
+            await fixture.DropDatabaseAsync(database);
+        }
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public async Task ReclassificationAndBindingSerializeInEitherOrder(bool bindFirst)

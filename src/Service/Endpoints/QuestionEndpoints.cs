@@ -6,6 +6,7 @@ using System.Security.Claims;
 using System.Text.Json;
 using System.Threading.Tasks;
 using FluentValidation;
+using FluentValidation.Results;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -50,11 +51,6 @@ public static class QuestionEndpoints
     {
         var logger = loggerFactory?.CreateLogger("QuestionEndpoints");
 
-        if (!subject.HasValue || subject.Value <= 0)
-            throw new ValidationException("Subject is required and must be greater than 0");
-        if (!grade.HasValue || grade.Value <= 0)
-            throw new ValidationException("Grade is required and must be greater than 0");
-
         Guid? filterTagId = null;
         if (!string.IsNullOrWhiteSpace(tagId))
         {
@@ -64,7 +60,7 @@ public static class QuestionEndpoints
         }
 
         var (items, totalPages, totalCount) = await search.SearchAsync(
-            keyword, level, type, subject.Value, grade.Value, page, size, filterTagId);
+            keyword, level, type, subject.GetValueOrDefault(), grade.GetValueOrDefault(), page, size, filterTagId);
 
         var dtos = items.Select(item => QuestionResponse.From(item.Question, item.Content)).ToList();
         foreach (var dto in dtos)
@@ -135,11 +131,11 @@ public static class QuestionEndpoints
         if (!form.TryGetValue("question", out var questionJson) || string.IsNullOrWhiteSpace(questionJson))
             throw new ValidationException("question is required");
 
-        if (!form.TryGetValue("subject", out var subjectValues) || !int.TryParse(subjectValues, out var subject) || subject <= 0)
-            throw new ValidationException("subject is required and must be greater than 0");
+        if (!form.TryGetValue("subject", out var subjectValues) || !int.TryParse(subjectValues, out var subject))
+            throw new ValidationException([new ValidationFailure("subject", "subject is required and must be an integer")]);
 
-        if (!form.TryGetValue("grade", out var gradeValues) || !int.TryParse(gradeValues, out var grade) || grade <= 0)
-            throw new ValidationException("grade is required and must be greater than 0");
+        if (!form.TryGetValue("grade", out var gradeValues) || !int.TryParse(gradeValues, out var grade))
+            throw new ValidationException([new ValidationFailure("grade", "grade is required and must be an integer")]);
 
         CreateQuestionRequest questionPayload;
         try
@@ -164,6 +160,10 @@ public static class QuestionEndpoints
             if (!Guid.TryParse(questionPayload.Id, out var parsedId))
                 throw new ValidationException("Question ID must be a UUID string");
             questionId = parsedId;
+        }
+        else if (InvalidQuestionClassification.Check(subject, grade) is { } error)
+        {
+            throw error;
         }
 
         QuestionContentPayload? contentPayload = null;

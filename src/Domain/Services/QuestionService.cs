@@ -38,6 +38,7 @@ public class QuestionService : IQuestionService
             throw new ArgumentNullException(nameof(entity));
         }
 
+        if (InvalidQuestionClassification.Check(subject, grade) is { } error) throw error;
         entity.Id = Guid.NewGuid();
         entity.CreatedAt = DateTimeOffset.UtcNow;
         entity.UpdatedAt = DateTimeOffset.UtcNow;
@@ -89,6 +90,11 @@ public class QuestionService : IQuestionService
         if (stored == null) return false;
         if (stored.Question.Subject != entity.Subject || stored.Question.Grade != entity.Grade)
         {
+            if (InvalidQuestionClassification.Check(entity.Subject, entity.Grade, stored.Question) is { } error)
+            {
+                await DiscardEditAsync(entity, content);
+                throw error;
+            }
             var conflicts = await _dbContext.QuestionKnowledges
                 .Where(r => r.QuestionId == entity.Id)
                 .Select(r => r.Knowledge)

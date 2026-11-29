@@ -111,17 +111,22 @@ public class TagServiceTests : TestBase
         await _tagService.AddAsync(t2, "u");
         await _tagService.AddAsync(t3, "u");
 
-        // Manually set usage counts
-        t1.UsageCount = 100;
-        t2.UsageCount = 10;
-        t3.UsageCount = 0;
+        var first = new Question();
+        var second = new Question();
+        _dbContext.AddRange(new QuestionTag { Tag = t1, Question = first },
+            new QuestionTag { Tag = t1, Question = second }, new QuestionTag { Tag = t2, Question = first });
+        t3.UsageCount = 100;
         await _dbContext.SaveChangesAsync();
 
-        var (items, _, _) = await _tagService.ListAsync(1, 10, null, "usageCount");
-
-        Assert.Equal("popular", items[0].Name);
-        Assert.Equal("moderate", items[1].Name);
-        Assert.Equal("unpopular", items[2].Name);
+        var tags = new[] { t1, t2, t3 };
+        for (var page = 1; page <= tags.Length; page++)
+        {
+            var (items, _, total) = await _tagService.ListAsync(page, 1, null, "usageCount");
+            Assert.Equal(3, total);
+            var item = Assert.Single(items);
+            Assert.Equal(tags[page - 1].Id, item.Id);
+            Assert.Equal(3 - page, item.UsageCount);
+        }
     }
 
     [Fact]
@@ -162,6 +167,8 @@ public class TagServiceTests : TestBase
     {
         var tag = new Tag { Name = "deleteable" };
         await _tagService.AddAsync(tag, "u");
+        tag.UsageCount = 5;
+        await _dbContext.SaveChangesAsync();
 
         var (success, isReferenced) = await _tagService.DeleteAsync(tag.Id);
 
@@ -175,7 +182,7 @@ public class TagServiceTests : TestBase
     {
         var tag = new Tag { Name = "inuse" };
         await _tagService.AddAsync(tag, "u");
-        tag.UsageCount = 5;
+        _dbContext.Add(new QuestionTag { Tag = tag, Question = new Question() });
         await _dbContext.SaveChangesAsync();
 
         var (success, isReferenced) = await _tagService.DeleteAsync(tag.Id);

@@ -12,17 +12,17 @@ public interface IQuestionTagService
 {
     /// <summary>
     /// Tag a single question with multiple tags. Existing relations are skipped silently.
-    /// Returns the number of newly created relations and updates the tag usage_count.
+    /// Returns the number of newly created relations.
     /// </summary>
     Task<int> TagAsync(Guid questionId, IList<Guid> tagIds);
 
     /// <summary>
-    /// Remove specific tag relations for a question and decrement usage_count.
+    /// Remove specific tag relations for a question.
     /// </summary>
     Task<int> UntagAsync(Guid questionId, IList<Guid> tagIds);
 
     /// <summary>
-    /// Remove all tag relations for a question and decrement usage_count for each affected tag.
+    /// Remove all tag relations for a question.
     /// </summary>
     Task<int> RemoveAllAsync(Guid questionId);
 
@@ -46,52 +46,24 @@ public class QuestionTagService : IQuestionTagService
         _dbContext = dbContext;
     }
 
-    public async Task<int> TagAsync(Guid questionId, IList<Guid> tagIds)
+    public Task<int> TagAsync(Guid questionId, IList<Guid> tagIds)
     {
-        if (tagIds == null || tagIds.Count == 0) return 0;
+        if (tagIds == null || tagIds.Count == 0) return Task.FromResult(0);
+        var ids = tagIds.Distinct().ToArray();
+        return TagBindings.ChangeAsync(_dbContext, ids, () => AddBindingsAsync(questionId, ids), questionId);
+    }
 
-        var questionExists = await _dbContext.Questions.AnyAsync(q => q.Id == questionId);
-        if (!questionExists) return 0;
+    private async Task<int> AddBindingsAsync(Guid questionId, Guid[] tagIds)
+    {
+        if (!await _dbContext.Questions.AnyAsync(q => q.Id == questionId)) return 0;
+        var unboundTagIds = await _dbContext.Tags
+            .Where(t => tagIds.Contains(t.Id) && !t.QuestionTags.Any(r => r.QuestionId == questionId))
+            .Select(t => t.Id).ToListAsync();
+        if (unboundTagIds.Count == 0) return 0;
 
-        var distinctTagIds = tagIds.Distinct().ToList();
-        var existingRelations = await _dbContext.QuestionTags
-            .Where(qt => qt.QuestionId == questionId && distinctTagIds.Contains(qt.TagId))
-            .Select(qt => qt.TagId)
-            .ToListAsync();
-        var existingSet = new HashSet<Guid>(existingRelations);
-
-        var newTagIds = distinctTagIds.Where(id => !existingSet.Contains(id)).ToList();
-        if (newTagIds.Count == 0) return 0;
-
-        // Verify tags exist
-        var existingTags = await _dbContext.Tags
-            .Where(t => newTagIds.Contains(t.Id))
-            .ToListAsync();
-        var validTagIds = existingTags.Select(t => t.Id).ToHashSet();
-
-        var toInsert = newTagIds
-            .Where(id => validTagIds.Contains(id))
-            .Select(id => new QuestionTag
-            {
-                Id = Guid.NewGuid(),
-                QuestionId = questionId,
-                TagId = id,
-                CreatedAt = DateTimeOffset.UtcNow,
-            })
-            .ToList();
-
-        if (toInsert.Count == 0) return 0;
-
-        await _dbContext.QuestionTags.AddRangeAsync(toInsert);
-
-        // Increment usage_count for each newly tagged tag
-        foreach (var tag in existingTags)
-        {
-            tag.UsageCount += 1;
-        }
-
+        _dbContext.QuestionTags.AddRange(unboundTagIds.Select(id => new QuestionTag { QuestionId = questionId, TagId = id }));
         await _dbContext.SaveChangesAsync();
-        return toInsert.Count;
+        return unboundTagIds.Count;
     }
 
     public async Task<int> UntagAsync(Guid questionId, IList<Guid> tagIds)
@@ -110,16 +82,7 @@ public class QuestionTagService : IQuestionTagService
         var relations = await query.ToListAsync();
         if (relations.Count == 0) return 0;
 
-        var affectedTagIds = relations.Select(r => r.TagId).Distinct().ToList();
         _dbContext.QuestionTags.RemoveRange(relations);
-
-        var affectedTags = await _dbContext.Tags
-            .Where(t => affectedTagIds.Contains(t.Id))
-            .ToListAsync();
-        foreach (var tag in affectedTags)
-        {
-            if (tag.UsageCount > 0) tag.UsageCount -= 1;
-        }
 
         await _dbContext.SaveChangesAsync();
         return relations.Count;

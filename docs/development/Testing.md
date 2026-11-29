@@ -25,7 +25,7 @@ This document describes the unit test project structure, coverage, and conventio
 | `Services/QuestionServiceTests.cs` | `IQuestionService` main paths |
 | `Services/QuestionServiceAdditionalTests.cs` | `IQuestionService` edge cases and error paths |
 | `Services/QuestionKnowledgeServiceTests.cs` | `IQuestionKnowledgeService` main paths |
-| `Services/TagServiceTests.cs` | `ITagService` main paths (CRUD, duplicate checks, reference constraints, usage_count increment/decrement) |
+| `Services/TagServiceTests.cs`, `Database/TagBindingTests.cs` | Tag CRUD, live usage counts, sorting and delete protection with stale counters, question deletion and concurrent tag binding/deletion |
 | `Services/TagServiceAdditionalTests.cs` | `ITagService` edge cases and error paths |
 | `Services/QuestionTagServiceTests.cs` | `IQuestionTagService` main paths (batch tagging, removal, queries, count synchronization) |
 

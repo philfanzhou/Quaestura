@@ -299,7 +299,8 @@ public static class QuestionEndpoints
         return Results.Ok(new { success = true, data = new { id = id.ToString(), deleted = true } });
     }
 
-    private static async Task ResolvePictureUrlsAsync(
+    // Shared with the relation pages so every list resolves pictures the same way.
+    internal static async Task ResolvePictureUrlsAsync(
         IOssQuestionService ossService,
         QuestionResponse dto,
         ILogger? logger = null)

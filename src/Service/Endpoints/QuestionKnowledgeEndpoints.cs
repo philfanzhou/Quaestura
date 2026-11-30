@@ -38,7 +38,7 @@ public static class QuestionKnowledgeEndpoints
         if (!Guid.TryParse(request.KnowledgeId, out var knowledgeId))
             throw new ValidationException("KnowledgeId is not a valid UUID");
 
-        var tags = new List<(Guid knowledgeId, double weight)> { (knowledgeId, 1.0) };
+        var bindings = new List<(Guid knowledgeId, double weight)> { (knowledgeId, 1.0) };
 
         int totalSuccess = 0;
         foreach (var qIdStr in request.QuestionIds)
@@ -47,7 +47,7 @@ public static class QuestionKnowledgeEndpoints
             {
                 throw new ValidationException($"Question id '{qIdStr}' is not a valid UUID");
             }
-            var result = await service.TagAsync(qId, tags, request.Subject, request.Grade);
+            var result = await service.BindKnowledgePointsAsync(qId, bindings, request.Subject, request.Grade);
             totalSuccess += result;
         }
 
@@ -91,7 +91,7 @@ public static class QuestionKnowledgeEndpoints
         if (!Guid.TryParse(knowledgeId, out var kId))
             throw new ValidationException("knowledgeId is not a valid UUID");
 
-        var (questionIds, totalCount) = await service.GetQuestionsByTagAsync(kId, page, size);
+        var (questionIds, totalCount) = await service.GetQuestionIdsByKnowledgePointAsync(kId, page, size);
         return await RelatedQuestionPage.CreateAsync(questionIds, totalCount, page, size,
             questionService, ossService, loggerFactory, nameof(QuestionKnowledgeEndpoints));
     }
@@ -105,7 +105,7 @@ public static class QuestionKnowledgeEndpoints
         if (!Guid.TryParse(questionId, out var qId))
             throw new ValidationException("questionId is not a valid UUID");
 
-        var success = await service.RemoveAllTagsAsync(qId);
+        var success = await service.RemoveAllBindingsAsync(qId);
         if (!success)
             throw new DomainException(
                 "Failed to remove all question knowledges",

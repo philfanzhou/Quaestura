@@ -5,7 +5,7 @@ using System.Text.Json.Serialization;
 namespace Quaestura.Service.Models;
 
 /// <summary>
-/// HTTP request DTOs for QuestionBank endpoints.
+/// HTTP request DTOs for Question Catalog endpoints.
 /// All field names use camelCase to align with HTTP/JSON conventions.
 /// UserId is never read from the request body; it is always resolved from the
 /// authenticated JWT (sub claim) in the endpoint layer.

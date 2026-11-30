@@ -176,20 +176,20 @@ Static files are served by the `MapWhen` block in `Program.cs` (excluding `/admi
 ### 7.2 KnowledgeView (knowledge point management)
 
 - List (flat, indented by parent_id hierarchy)
-- Create/edit: dialog form (name, parentId, subject, grade, description, userId)
+- Create/edit: dialog form (name, parentId, subject, grade, description)
 - Delete: only when is_referenced == false (the backend rejects with 422)
 
 ### 7.3 TagView (tag management)
 
 - List (by name ascending or usageCount descending)
 - Fuzzy search
-- Create/edit: dialog form (name, color, description, userId)
+- Create/edit: dialog form (name, color, description)
 - Color: uses `<input type="color">`
 - Delete: only when usageCount == 0 (the backend rejects with 422)
 
 ## 8. Error handling
 
-`ApiErrorHandler.ts` exposes `getApiErrorMessage(error: unknown): string`, which extracts the backend message from `error.response?.data?.message`. Views display it with the native toast.
+`ApiErrorHandler.ts` exposes `getApiErrorMessage(error: unknown): string`, which shows the Problem Details `quaesturaValidationErrors` text when present and otherwise the fixed `title`; no raw exception text is displayed. Views display it with the native toast.
 
 ## 9. Build and run
 

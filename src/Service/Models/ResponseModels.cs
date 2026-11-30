@@ -5,7 +5,7 @@ using Quaestura.Database.Entity;
 namespace Quaestura.Service.Models;
 
 /// <summary>
-/// HTTP response DTOs for QuestionBank endpoints.
+/// HTTP response DTOs for Question Catalog endpoints.
 /// All field names use camelCase to align with HTTP/JSON conventions.
 /// Timestamps are ISO 8601 UTC strings.
 /// </summary>

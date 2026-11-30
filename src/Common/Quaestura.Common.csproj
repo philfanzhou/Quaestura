@@ -9,15 +9,7 @@
 
   <ItemGroup>
     <PackageReference Include="Minio" Version="7.0.0" />
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="10.0.15" />
-    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.4" />
-    <PackageReference Include="Npgsql" Version="10.0.4" />
-    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.15" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.15" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <InternalsVisibleTo Include="Quaestura.Common.Tests" />
   </ItemGroup>
 
 </Project>

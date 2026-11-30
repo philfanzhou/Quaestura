@@ -10,10 +10,10 @@ namespace Quaestura.Domain.Services;
 
 public interface IQuestionKnowledgeService
 {
-    Task<int> TagAsync(Guid questionId, IList<(Guid knowledgeId, double weight)> tags, int subject, int grade);
-    Task<bool> RemoveAllTagsAsync(Guid questionId);
+    Task<int> BindKnowledgePointsAsync(Guid questionId, IList<(Guid knowledgeId, double weight)> bindings, int subject, int grade);
+    Task<bool> RemoveAllBindingsAsync(Guid questionId);
     Task<List<QuestionKnowledge>> GetByQuestionAsync(Guid questionId);
-    Task<(List<Guid> questionIds, int totalCount)> GetQuestionsByTagAsync(Guid knowledgeId, int page, int size);
+    Task<(List<Guid> questionIds, int totalCount)> GetQuestionIdsByKnowledgePointAsync(Guid knowledgeId, int page, int size);
 }
 
 public class QuestionKnowledgeService : IQuestionKnowledgeService
@@ -25,35 +25,35 @@ public class QuestionKnowledgeService : IQuestionKnowledgeService
         _dbContext = dbContext;
     }
 
-    public Task<int> TagAsync(Guid questionId, IList<(Guid knowledgeId, double weight)> tags, int subject, int grade)
+    public Task<int> BindKnowledgePointsAsync(Guid questionId, IList<(Guid knowledgeId, double weight)> bindings, int subject, int grade)
     {
-        if (tags == null || tags.Count == 0)
+        if (bindings == null || bindings.Count == 0)
             return Task.FromResult(0);
 
-        var ids = tags.Select(t => t.knowledgeId).Distinct().ToArray();
+        var ids = bindings.Select(b => b.knowledgeId).Distinct().ToArray();
         return KnowledgeReferences.ChangeAsync(_dbContext, questionId, ids,
-            () => AddBindingsAsync(questionId, tags, ids, subject, grade));
+            () => AddBindingsAsync(questionId, bindings, ids, subject, grade));
     }
 
-    private async Task<int> AddBindingsAsync(Guid questionId, IList<(Guid knowledgeId, double weight)> tags,
+    private async Task<int> AddBindingsAsync(Guid questionId, IList<(Guid knowledgeId, double weight)> bindings,
         Guid[] ids, int subject, int grade)
     {
         var questionMatches = await _dbContext.Questions.AnyAsync(q =>
             q.Id == questionId && q.Subject == subject && q.Grade == grade);
         if (!questionMatches) return 0;
 
-        var tagEntities = await _dbContext.Knowledges
+        var points = await _dbContext.Knowledges
             .Where(k => ids.Contains(k.Id))
             .ToListAsync();
-        var tagDict = tagEntities.ToDictionary(k => k.Id);
+        var pointById = points.ToDictionary(k => k.Id);
 
-        var validTags = tags.Where(t =>
-                tagDict.TryGetValue(t.knowledgeId, out var k) &&
+        var validBindings = bindings.Where(b =>
+                pointById.TryGetValue(b.knowledgeId, out var k) &&
                 k.Grade == grade &&
                 k.Subject == subject)
             .ToList();
 
-        if (validTags.Count == 0) return 0;
+        if (validBindings.Count == 0) return 0;
 
         var existing = await _dbContext.QuestionKnowledges
             .Where(qk => qk.QuestionId == questionId)
@@ -62,22 +62,22 @@ public class QuestionKnowledgeService : IQuestionKnowledgeService
 
         var existingSet = new HashSet<Guid>(existing);
 
-        var toInsert = validTags
-            .Where(t => !existingSet.Contains(t.knowledgeId))
-            .Select(t => new QuestionKnowledge
+        var toInsert = validBindings
+            .Where(b => !existingSet.Contains(b.knowledgeId))
+            .Select(b => new QuestionKnowledge
             {
                 Id = Guid.NewGuid(),
                 QuestionId = questionId,
-                KnowledgeId = t.knowledgeId,
-                Weight = t.weight
+                KnowledgeId = b.knowledgeId,
+                Weight = b.weight
             })
             .ToList();
 
         if (toInsert.Count == 0) return 0;
 
-        foreach (var tag in toInsert)
+        foreach (var binding in toInsert)
         {
-            if (tagDict.TryGetValue(tag.KnowledgeId, out var knowledge))
+            if (pointById.TryGetValue(binding.KnowledgeId, out var knowledge))
             {
                 KnowledgeReferences.SetReferenced(_dbContext, knowledge, true);
             }
@@ -88,7 +88,7 @@ public class QuestionKnowledgeService : IQuestionKnowledgeService
         return toInsert.Count;
     }
 
-    public Task<bool> RemoveAllTagsAsync(Guid questionId) =>
+    public Task<bool> RemoveAllBindingsAsync(Guid questionId) =>
         KnowledgeReferences.ChangeAsync(_dbContext, questionId, null, async () =>
         {
             await KnowledgeReferences.RemoveBindingsAsync(_dbContext, questionId);
@@ -104,7 +104,7 @@ public class QuestionKnowledgeService : IQuestionKnowledgeService
             .ToListAsync();
     }
 
-    public async Task<(List<Guid> questionIds, int totalCount)> GetQuestionsByTagAsync(Guid knowledgeId, int page, int size)
+    public async Task<(List<Guid> questionIds, int totalCount)> GetQuestionIdsByKnowledgePointAsync(Guid knowledgeId, int page, int size)
     {
         if (page < 1) page = 1;
         if (size < 1) size = 10;

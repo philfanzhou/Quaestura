@@ -13,7 +13,7 @@ public interface IKnowledgeService
     Task<(List<Knowledge> items, int totalPages, int totalCount)> GetAllAsync(int page, int size);
     Task<List<Knowledge>> GetChildrenAsync(string? parentId);
     Task<(bool success, bool isDuplicate)> AddAsync(Knowledge knowledge, string userId);
-    Task<(bool success, bool isReferenced, bool wouldCreateCycle)> UpdateAsync(Knowledge knowledge, string userId);
+    Task<(bool success, bool isReferenced, bool wouldCreateCycle, bool isDuplicate)> UpdateAsync(Knowledge knowledge, string userId);
     Task<(bool success, bool isReferenced)> DeleteAsync(string id);
     Task<List<Knowledge>> GetLikeAsync(string name);
     Task<Knowledge?> GetAsync(string id);
@@ -63,7 +63,7 @@ public class KnowledgeService : IKnowledgeService
         return (true, false);
     }
 
-    public async Task<(bool success, bool isReferenced, bool wouldCreateCycle)> UpdateAsync(Knowledge knowledge, string userId)
+    public async Task<(bool success, bool isReferenced, bool wouldCreateCycle, bool isDuplicate)> UpdateAsync(Knowledge knowledge, string userId)
     {
         await using var transaction = _dbContext.Database.IsNpgsql() && _dbContext.Database.CurrentTransaction == null
             ? await _dbContext.Database.BeginTransactionAsync() : null;
@@ -79,12 +79,16 @@ public class KnowledgeService : IKnowledgeService
         var entry = _dbContext.Entry(knowledge);
         if (entry.State != EntityState.Detached) knowledge = (Knowledge)entry.CurrentValues.ToObject();
         var existing = await KnowledgeReferences.FindForUpdateAsync(_dbContext, knowledge.Id);
-        if (existing == null) return (false, false, false);
+        if (existing == null) return (false, false, false, false);
 
-        if (existing.IsReferenced) return (false, true, false);
+        if (existing.IsReferenced) return (false, true, false, false);
         if (knowledge.ParentId is Guid parentId && existing.ParentId != parentId
             && await WouldCreateCycleAsync(existing.Id, parentId))
-            return (false, false, true);
+            return (false, false, true, false);
+        // The same (subject, grade, name) as another point; the unique index is the backstop.
+        if (await _dbContext.Knowledges.AnyAsync(k => k.Id != existing.Id
+            && k.Subject == knowledge.Subject && k.Grade == knowledge.Grade && k.Name == knowledge.Name))
+            return (false, false, false, true);
 
         existing.Name = knowledge.Name;
         existing.ParentId = knowledge.ParentId;
@@ -96,7 +100,7 @@ public class KnowledgeService : IKnowledgeService
 
         await _dbContext.SaveChangesAsync();
         if (transaction != null) await transaction.CommitAsync();
-        return (true, false, false);
+        return (true, false, false, false);
     }
 
     public async Task<(bool success, bool isReferenced)> DeleteAsync(string id)

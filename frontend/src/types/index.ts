@@ -66,7 +66,6 @@ export interface CreateKnowledgeRequest {
   description?: string
   subject?: number
   grade?: number
-  userId: string
 }
 
 export interface CreateTagRequest {
@@ -74,5 +73,4 @@ export interface CreateTagRequest {
   name: string
   color?: string
   description?: string
-  userId: string
 }

@@ -145,9 +145,11 @@ public static class QuestionEndpoints
                 new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
                 ?? throw new ValidationException("Invalid question JSON");
         }
-        catch (JsonException ex) when (string.Equals(ex.Path, "$.id", StringComparison.OrdinalIgnoreCase))
+        catch (JsonException ex)
         {
-            throw new ValidationException("Question ID must be a UUID string");
+            throw new ValidationException(string.Equals(ex.Path, "$.id", StringComparison.OrdinalIgnoreCase)
+                ? "Question ID must be a UUID string"
+                : "Invalid question JSON");
         }
 
         var validation = await validator.ValidateAsync(questionPayload);
@@ -169,10 +171,22 @@ public static class QuestionEndpoints
         QuestionContentPayload? contentPayload = null;
         if (form.TryGetValue("content", out var contentJson) && !string.IsNullOrWhiteSpace(contentJson))
         {
-            contentPayload = JsonSerializer.Deserialize<QuestionContentPayload>(
-                contentJson.ToString(),
-                new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+            try
+            {
+                contentPayload = JsonSerializer.Deserialize<QuestionContentPayload>(
+                    contentJson.ToString(),
+                    new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+            }
+            catch (JsonException)
+            {
+                throw new ValidationException("Invalid content JSON");
+            }
         }
+
+        // A new question needs a stem or at least one picture; check before anything is uploaded.
+        if (questionId is null && string.IsNullOrWhiteSpace(contentPayload?.Content)
+            && !form.Files.GetFiles("pictures").Any())
+            throw new ValidationException([new ValidationFailure("content", "Provide a stem or at least one picture")]);
 
         // Validate and read uploaded pictures
         var pictureFiles = form.Files.GetFiles("pictures");
@@ -285,7 +299,8 @@ public static class QuestionEndpoints
         return Results.Ok(new { success = true, data = new { id = id.ToString(), deleted = true } });
     }
 
-    private static async Task ResolvePictureUrlsAsync(
+    // Shared with the relation pages so every list resolves pictures the same way.
+    internal static async Task ResolvePictureUrlsAsync(
         IOssQuestionService ossService,
         QuestionResponse dto,
         ILogger? logger = null)

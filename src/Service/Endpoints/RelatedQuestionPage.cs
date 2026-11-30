@@ -35,19 +35,7 @@ internal static class RelatedQuestionPage
 
         var logger = loggerFactory?.CreateLogger(loggerCategory);
         foreach (var dto in responses)
-        {
-            if (dto.PicturePaths.Count == 0) continue;
-            try
-            {
-                var urls = await ossService.GetPictureUrls(dto.PicturePaths.ToList());
-                dto.PicturePaths.Clear();
-                dto.PicturePaths.AddRange(urls);
-            }
-            catch (Exception ex)
-            {
-                logger?.LogWarning(ex, "Failed to convert picture paths to URLs");
-            }
-        }
+            await QuestionEndpoints.ResolvePictureUrlsAsync(ossService, dto, logger);
 
         return Results.Ok(new
         {

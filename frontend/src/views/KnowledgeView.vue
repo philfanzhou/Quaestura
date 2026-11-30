@@ -181,8 +181,6 @@ import { usePagination } from '../utils/pagination'
 import { showToast } from '../utils/toast'
 import type { Knowledge, CreateKnowledgeRequest } from '../types'
 
-const USER_ID = '00000000-0000-0000-0000-000000000001'
-
 const list = ref<Knowledge[]>([])
 const total = ref(0)
 const loading = ref(false)
@@ -211,7 +209,6 @@ const form = reactive<CreateKnowledgeRequest>({
   description: undefined,
   subject: undefined,
   grade: undefined,
-  userId: USER_ID,
 })
 
 const isNameSearch = computed(() => !!searchForm.name.trim())
@@ -275,7 +272,7 @@ function openCreate() {
   proposalFor.value = null
   editingId.value = null
   parentOfChild.value = null
-  Object.assign(form, { id: undefined, parentId: undefined, name: '', description: undefined, subject: undefined, grade: undefined, userId: USER_ID })
+  Object.assign(form, { id: undefined, parentId: undefined, name: '', description: undefined, subject: undefined, grade: undefined })
   dialogVisible.value = true
 }
 
@@ -290,7 +287,6 @@ function openEdit(row: Knowledge) {
     description: row.description || undefined,
     subject: row.subject || undefined,
     grade: row.grade || undefined,
-    userId: USER_ID,
   })
   dialogVisible.value = true
 }
@@ -306,7 +302,6 @@ function addChild(row: Knowledge) {
     description: undefined,
     subject: row.subject || undefined,
     grade: row.grade || undefined,
-    userId: USER_ID,
   })
   dialogVisible.value = true
 }

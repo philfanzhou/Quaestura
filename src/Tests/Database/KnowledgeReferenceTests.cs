@@ -34,11 +34,11 @@ public sealed class KnowledgeReferenceTests(PostgreSqlMigrationFixture fixture)
             await using var transaction = await first.Database.BeginTransactionAsync();
             var moveA = new Knowledge { Id = a.Id, Name = "Moved A", ParentId = throughChildren ? childB.Id : b.Id };
             var moveB = new Knowledge { Id = b.Id, Name = "Moved B", ParentId = throughChildren ? childA.Id : a.Id };
-            Assert.Equal((true, false, false), await new KnowledgeService(first).UpdateAsync(moveA, "first"));
+            Assert.Equal((true, false, false, false), await new KnowledgeService(first).UpdateAsync(moveA, "first"));
             var competing = new KnowledgeService(second).UpdateAsync(moveB, "second");
             await WaitForBlockAsync(verify, waiter);
             await transaction.CommitAsync();
-            Assert.Equal((false, false, true), await competing);
+            Assert.Equal((false, false, true, false), await competing);
 
             var points = await verify.Knowledges.AsNoTracking().ToDictionaryAsync(k => k.Id);
             Assert.Equal(moveA.ParentId, points[a.Id].ParentId);
@@ -77,7 +77,7 @@ public sealed class KnowledgeReferenceTests(PostgreSqlMigrationFixture fixture)
             await using var transaction = await first.Database.BeginTransactionAsync();
             Task<bool> Edit(QuaesturaDbContext db) => new QuestionService(db).UpdateWithPicturesAsync(
                 new Question { Id = question.Id, Subject = 2, Grade = 8 }, new QuestionContent { Content = "Edited" }, () => Task.FromResult<List<string>?>(null));
-            Task<int> Bind(QuaesturaDbContext db) => new QuestionKnowledgeService(db).TagAsync(question.Id, [(point.Id, 1)], 2, 7);
+            Task<int> Bind(QuaesturaDbContext db) => new QuestionKnowledgeService(db).BindKnowledgePointsAsync(question.Id, [(point.Id, 1)], 2, 7);
 
             if (bindFirst)
             {
@@ -167,8 +167,8 @@ public sealed class KnowledgeReferenceTests(PostgreSqlMigrationFixture fixture)
             writer.AddRange(first, second, third, point);
             await writer.SaveChangesAsync();
             var bindings = new QuestionKnowledgeService(writer);
-            Assert.Equal(1, await bindings.TagAsync(first.Id, [(point.Id, 1)], 2, 7));
-            Assert.Equal(1, await bindings.TagAsync(second.Id, [(point.Id, 1)], 2, 7));
+            Assert.Equal(1, await bindings.BindKnowledgePointsAsync(first.Id, [(point.Id, 1)], 2, 7));
+            Assert.Equal(1, await bindings.BindKnowledgePointsAsync(second.Id, [(point.Id, 1)], 2, 7));
 
             await using var left = fixture.CreateContext(database);
             await using var right = fixture.CreateContext(database);
@@ -180,9 +180,9 @@ public sealed class KnowledgeReferenceTests(PostgreSqlMigrationFixture fixture)
             Assert.False(await writer.QuestionKnowledges.AnyAsync());
 
             // This context still tracks the point from before the two deletions.
-            Assert.Equal(1, await bindings.TagAsync(third.Id, [(point.Id, 1)], 2, 7));
+            Assert.Equal(1, await bindings.BindKnowledgePointsAsync(third.Id, [(point.Id, 1)], 2, 7));
             Assert.True(await writer.Knowledges.Select(k => k.IsReferenced).SingleAsync());
-            Assert.True(await bindings.RemoveAllTagsAsync(third.Id));
+            Assert.True(await bindings.RemoveAllBindingsAsync(third.Id));
             Assert.False(await writer.Knowledges.Select(k => k.IsReferenced).SingleAsync());
         }
         finally

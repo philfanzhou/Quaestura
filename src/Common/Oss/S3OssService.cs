@@ -29,15 +29,13 @@ public class S3OssService : IOssService
     private readonly IMinioClient _internalClient;
     private readonly IMinioClient _presignClient;
     private readonly string _bucketName;
-    private readonly PathPrefixValidator? _prefixValidator;
     private readonly Uri? _publicBaseUri;
 
-    public S3OssService(OssOptions options, string[]? allowedPrefixes = null)
+    public S3OssService(OssOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
 
         _bucketName = options.BucketName;
-        _prefixValidator = allowedPrefixes != null ? new PathPrefixValidator(allowedPrefixes) : null;
         _internalClient = BuildClient(
             options.InternalEndpoint,
             options.AccessKey,
@@ -78,7 +76,6 @@ public class S3OssService : IOssService
         foreach (var (stream, fileName, contentType) in files)
         {
             var objectPath = ObjectPath.Create($"{index}_{fileName}", bucket, folder);
-            _prefixValidator?.ValidateWritePath(objectPath);
 
             var putObjectArgs = new PutObjectArgs()
                 .WithBucket(_bucketName)
@@ -99,8 +96,6 @@ public class S3OssService : IOssService
     {
         try
         {
-            _prefixValidator?.ValidateWritePath(objectPath);
-
             // If this is not a thumbnail path, delete the associated thumbnails first
             if (!ThumbnailHelper.IsThumbnailPath(objectPath))
             {

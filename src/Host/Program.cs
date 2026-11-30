@@ -7,7 +7,6 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -72,12 +71,6 @@ builder.Services.AddScoped<IOssQuestionService, OssQuestionService>();
 
 // Register FluentValidation validators
 builder.Services.AddValidatorsFromAssemblyContaining<CreateQuestionRequestValidator>();
-
-// Register memory cache (reserved for future use)
-builder.Services.AddMemoryCache(options =>
-{
-    options.SizeLimit = 1024;
-});
 
 // JWT Bearer authentication uses the shared IdentityService trust contract.
 // FallbackPolicy = RequireAuthenticatedUser, so every /admin/* endpoint requires

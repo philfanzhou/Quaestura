@@ -167,7 +167,6 @@ import { usePagination } from '../utils/pagination'
 import { showToast } from '../utils/toast'
 import type { Tag, CreateTagRequest } from '../types'
 
-const USER_ID = '00000000-0000-0000-0000-000000000001'
 
 const list = ref<Tag[]>([])
 const total = ref(0)
@@ -190,7 +189,6 @@ const form = reactive<CreateTagRequest>({
   name: '',
   color: undefined,
   description: undefined,
-  userId: USER_ID,
 })
 
 const colorProxy = computed<string>({
@@ -228,13 +226,13 @@ function resetSearch() {
 
 function openCreate() {
   editingId.value = null
-  Object.assign(form, { id: undefined, name: '', color: undefined, description: undefined, userId: USER_ID })
+  Object.assign(form, { id: undefined, name: '', color: undefined, description: undefined })
   dialogVisible.value = true
 }
 
 function openEdit(row: Tag) {
   editingId.value = row.id
-  Object.assign(form, { id: row.id, name: row.name, color: row.color || undefined, description: row.description || undefined, userId: USER_ID })
+  Object.assign(form, { id: row.id, name: row.name, color: row.color || undefined, description: row.description || undefined })
   dialogVisible.value = true
 }
 

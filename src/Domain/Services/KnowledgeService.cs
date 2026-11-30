@@ -138,10 +138,12 @@ public class KnowledgeService : IKnowledgeService
 
         var totalCount = await query.CountAsync();
         var totalPages = (int)Math.Ceiling(totalCount / (double)size);
+        var offset = (long)(page - 1) * size;
+        if (offset >= totalCount) return ([], totalPages, totalCount);
 
         var items = await query
             .OrderBy(k => k.Name)
-            .Skip((page - 1) * size)
+            .Skip((int)offset)
             .Take(size)
             .ToListAsync();
 

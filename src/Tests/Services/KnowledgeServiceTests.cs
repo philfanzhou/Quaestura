@@ -176,5 +176,9 @@ public class KnowledgeServiceTests : TestBase
         Assert.Equal(2, page1.totalPages);
         Assert.Equal(10, page1.items.Count);
         Assert.Equal(5, page2.items.Count);
+
+        var beyond = await _knowledgeService.GetAllAsync(int.MaxValue, 10);
+        Assert.Empty(beyond.items);
+        Assert.Equal(15, beyond.totalCount);
     }
 }

@@ -115,10 +115,12 @@ public class QuestionKnowledgeService : IQuestionKnowledgeService
             .Distinct();
 
         var totalCount = await query.CountAsync();
+        var offset = (long)(page - 1) * size;
+        if (offset >= totalCount) return ([], totalCount);
 
         var questionIds = await query
             .OrderBy(q => q)
-            .Skip((page - 1) * size)
+            .Skip((int)offset)
             .Take(size)
             .ToListAsync();
 

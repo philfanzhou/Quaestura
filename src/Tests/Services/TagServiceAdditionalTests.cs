@@ -53,12 +53,14 @@ public class TagServiceAdditionalTests : TestBase
         Assert.Empty(items);
     }
 
-    [Fact]
-    public async Task ListAsync_PageBeyondRange_ReturnsEmpty()
+    [Theory]
+    [InlineData(10)]
+    [InlineData(int.MaxValue)]
+    public async Task ListAsync_PageBeyondRange_ReturnsEmpty(int page)
     {
         await _tagService.AddAsync(new Tag { Name = "only" }, "u");
 
-        var (items, totalPages, totalCount) = await _tagService.ListAsync(10, 10, null, null);
+        var (items, totalPages, totalCount) = await _tagService.ListAsync(page, 10, null, null);
 
         Assert.Equal(1, totalCount);
         Assert.Equal(1, totalPages);

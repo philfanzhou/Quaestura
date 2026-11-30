@@ -56,6 +56,8 @@ public class TagService : ITagService
 
         var totalCount = await query.CountAsync();
         var totalPages = (int)Math.Ceiling(totalCount / (double)size);
+        var offset = (long)(page - 1) * size;
+        if (offset >= totalCount) return ([], totalPages, totalCount);
 
         IOrderedQueryable<Tag> ordered;
         if (string.Equals(sortBy, "usageCount", StringComparison.OrdinalIgnoreCase))
@@ -68,7 +70,7 @@ public class TagService : ITagService
         }
 
         var items = await ordered
-            .Skip((page - 1) * size)
+            .Skip((int)offset)
             .Take(size)
             .ToListAsync();
 

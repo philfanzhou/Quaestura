@@ -190,6 +190,10 @@ public class QuestionTagServiceTests : TestBase
 
         Assert.Equal(5, total);
         Assert.Equal(3, ids.Count);
+
+        var beyond = await _questionTagService.GetQuestionIdsByTagAsync(tag.Id, int.MaxValue, 10);
+        Assert.Empty(beyond.questionIds);
+        Assert.Equal(5, beyond.totalCount);
     }
 
     [Fact]

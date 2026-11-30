@@ -162,6 +162,10 @@ public class QuestionKnowledgeServiceTests : TestBase
         Assert.Equal(15, page1Total);
         Assert.Equal(10, page1Ids.Count);
         Assert.Equal(5, page2Ids.Count);
+
+        var beyond = await _questionKnowledgeService.GetQuestionIdsByKnowledgePointAsync(k.Id, int.MaxValue, 10);
+        Assert.Empty(beyond.questionIds);
+        Assert.Equal(15, beyond.totalCount);
     }
 
     [Fact]

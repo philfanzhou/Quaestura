@@ -105,20 +105,15 @@
           </table>
         </div>
 
-        <div class="pagination-bar">
-          <span class="pagination-info">共 {{ total }} 条</span>
-          <select v-model.number="searchForm.size" class="page-size-select" @change="firstPage">
-            <option :value="10">10 条/页</option>
-            <option :value="20">20 条/页</option>
-            <option :value="50">50 条/页</option>
-          </select>
-          <button class="page-btn" :disabled="searchForm.page <= 1" @click="goPage(searchForm.page - 1)">‹</button>
-          <template v-for="p in displayPages" :key="p">
-            <span v-if="p < 0" class="page-ellipsis">…</span>
-            <button v-else class="page-btn" :class="{ active: p === searchForm.page }" @click="goPage(p)">{{ p }}</button>
-          </template>
-          <button class="page-btn" :disabled="searchForm.page >= totalPages" @click="goPage(searchForm.page + 1)">›</button>
-        </div>
+        <PaginationBar
+          v-model:size="searchForm.size"
+          :total="total"
+          :page="searchForm.page"
+          :total-pages="totalPages"
+          :display-pages="displayPages"
+          @resize="firstPage"
+          @navigate="goPage"
+        />
       </div>
     </div>
 
@@ -209,6 +204,7 @@
 import { ref, reactive, onMounted } from 'vue'
 import { questionApi } from '../services/questionApi'
 import { getApiErrorMessage } from '../components/ApiErrorHandler'
+import PaginationBar from '../components/PaginationBar.vue'
 import { usePagination } from '../utils/pagination'
 import { showToast } from '../utils/toast'
 import type { Question } from '../types'

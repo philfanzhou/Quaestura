@@ -13,7 +13,6 @@ namespace Quaestura.Host.Authentication;
 /// </summary>
 internal sealed class AdminSessionRevocations(TimeProvider clock)
 {
-    private const int Capacity = 4096;
     private static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(5);
 
     private readonly ConcurrentDictionary<string, DateTimeOffset> _revoked = new(StringComparer.Ordinal);

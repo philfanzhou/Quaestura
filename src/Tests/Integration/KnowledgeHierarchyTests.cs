@@ -54,7 +54,7 @@ public sealed class KnowledgeHierarchyTests(QuaesturaApiFactory factory) : IClas
         var child = await CreateAsync(client, $"Child-{Guid.NewGuid()}", parent);
 
         using var response = await client.PostAsJsonAsync("/admin/knowledges",
-            new { id = child, parentId, name = "Moved to root" });
+            new { id = child, parentId, name = $"Moved to root {Guid.NewGuid():N}" });
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Null((await ReadAsync(client, child))["parentId"]);
     }
@@ -116,12 +116,37 @@ public sealed class KnowledgeHierarchyTests(QuaesturaApiFactory factory) : IClas
         await AssertCycleAsync(rejected);
         Assert.True(JsonNode.DeepEquals(before, await ReadAsync(client, outside)));
 
-        using var renamed = await EditAsync(client, a.Id, b.Id);
+        using var renamed = await EditAsync(client, a.Id, b.Id, "Revised legacy");
         Assert.Equal(HttpStatusCode.OK, renamed.StatusCode);
         var edited = await ReadAsync(client, a.Id);
-        Assert.Equal("Revised", (string?)edited["name"]);
+        Assert.Equal("Revised legacy", (string?)edited["name"]);
         Assert.Equal(b.Id.ToString(), (string?)edited["parentId"]);
         Assert.Equal(a.Id.ToString(), (string?)(await ReadAsync(client, b.Id))["parentId"]);
+    }
+
+    [Fact]
+    public async Task MalformedParentFilterOnTheListReturnsBadRequest()
+    {
+        using var client = CreateClient();
+        using var response = await client.GetAsync("/admin/knowledges?parentId=not-a-uuid");
+        await AssertInvalidParentAsync(response);
+    }
+
+    [Fact]
+    public async Task RenamingAnUnreferencedPointOntoAnExistingSubjectGradeNameAnswers409AndKeepsTheOriginal()
+    {
+        using var client = CreateClient();
+        var firstName = $"First-{Guid.NewGuid():N}";
+        var first = await CreateAsync(client, firstName);
+        var second = await CreateAsync(client, $"Second-{Guid.NewGuid():N}");
+        var before = await ReadAsync(client, second);
+
+        using var response = await client.PostAsJsonAsync("/admin/knowledges",
+            new { id = second, name = firstName, subject = 2, grade = 7, description = "Changed" });
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        var problem = await response.Content.ReadFromJsonAsync<JsonObject>();
+        Assert.Equal("QUAESTURA_KNOWLEDGE_DUPLICATE", (string?)problem!["quaesturaErrorCode"]);
+        Assert.True(JsonNode.DeepEquals(before, await ReadAsync(client, second)));
     }
 
     private HttpClient CreateClient()
@@ -141,9 +166,9 @@ public sealed class KnowledgeHierarchyTests(QuaesturaApiFactory factory) : IClas
         return Guid.Parse((string)result!["data"]!["id"]!);
     }
 
-    private static Task<HttpResponseMessage> EditAsync(HttpClient client, Guid id, Guid? parentId) =>
+    private static Task<HttpResponseMessage> EditAsync(HttpClient client, Guid id, Guid? parentId, string name = "Revised") =>
         client.PostAsJsonAsync("/admin/knowledges",
-            new { id, parentId, name = "Revised", subject = 3, grade = 8, description = "Changed" });
+            new { id, parentId, name, subject = 3, grade = 8, description = "Changed" });
 
     private static async Task<JsonObject> ReadAsync(HttpClient client, Guid id) =>
         (await client.GetFromJsonAsync<JsonObject>($"/admin/knowledges/{id}"))!["data"]!.AsObject();

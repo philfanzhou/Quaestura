@@ -4,9 +4,12 @@ using System.Linq;
 using System.Security.Claims;
 using System.Threading.Tasks;
 using FluentValidation;
+using FluentValidation.Results;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using Quaestura.Common.Authentication;
 using Quaestura.Database.Entity;
 using Quaestura.Domain.Services;
@@ -73,6 +76,8 @@ public static class KnowledgeEndpoints
         // Query children by parentId (not paginated)
         if (parentId != null)
         {
+            if (!string.IsNullOrEmpty(parentId) && !Guid.TryParse(parentId, out _))
+                throw new ValidationException([new ValidationFailure("parentId", "parentId must be a valid UUID")]);
             var children = await service.GetChildrenAsync(string.IsNullOrEmpty(parentId) ? null : parentId);
             return Results.Ok(new
             {
@@ -148,7 +153,27 @@ public static class KnowledgeEndpoints
         }
         else
         {
-            var (success, isReferenced, wouldCreateCycle) = await service.UpdateAsync(knowledge, userId);
+            (bool success, bool isReferenced, bool wouldCreateCycle, bool isDuplicate) update;
+            try
+            {
+                update = await service.UpdateAsync(knowledge, userId);
+            }
+            // Two points may take the same (subject, grade, name) between the edit form and this
+            // save; the unique index is the arbiter, as in the change-review path.
+            catch (DbUpdateException ex) when (ex.InnerException is PostgresException
+                { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "IX_knowledge_subject_grade_name" })
+            {
+                throw new DomainException(
+                    "Knowledge with same (subject, grade, name) already exists",
+                    "QUAESTURA_KNOWLEDGE_DUPLICATE",
+                    System.Net.HttpStatusCode.Conflict);
+            }
+            var (success, isReferenced, wouldCreateCycle, isDuplicate) = update;
+            if (isDuplicate)
+                throw new DomainException(
+                    "Knowledge with same (subject, grade, name) already exists",
+                    "QUAESTURA_KNOWLEDGE_DUPLICATE",
+                    System.Net.HttpStatusCode.Conflict);
             if (isReferenced)
                 throw new BusinessPreconditionException(
                     "Knowledge is referenced and cannot be updated", "QUAESTURA_KNOWLEDGE_REFERENCED");

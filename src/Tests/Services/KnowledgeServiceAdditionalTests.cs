@@ -128,7 +128,7 @@ public class KnowledgeServiceAdditionalTests : TestBase
     {
         var knowledge = new Knowledge { Id = Guid.NewGuid(), Name = "Ghost" };
 
-        var (success, isReferenced, wouldCreateCycle) = await _knowledgeService.UpdateAsync(knowledge, "user");
+        var (success, isReferenced, wouldCreateCycle, _) = await _knowledgeService.UpdateAsync(knowledge, "user");
 
         Assert.False(success);
         Assert.False(isReferenced);
@@ -179,7 +179,7 @@ public class KnowledgeServiceAdditionalTests : TestBase
         await _knowledgeService.AddAsync(child, "user");
 
         child.ParentId = parent.Id;
-        var (success, _, _) = await _knowledgeService.UpdateAsync(child, "user");
+        var (success, _, _, _) = await _knowledgeService.UpdateAsync(child, "user");
 
         Assert.True(success);
         var updated = await _dbContext.Knowledges.FirstAsync(k => k.Name == "MovableChild");

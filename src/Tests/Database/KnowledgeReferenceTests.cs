@@ -34,11 +34,11 @@ public sealed class KnowledgeReferenceTests(PostgreSqlMigrationFixture fixture)
             await using var transaction = await first.Database.BeginTransactionAsync();
             var moveA = new Knowledge { Id = a.Id, Name = "Moved A", ParentId = throughChildren ? childB.Id : b.Id };
             var moveB = new Knowledge { Id = b.Id, Name = "Moved B", ParentId = throughChildren ? childA.Id : a.Id };
-            Assert.Equal((true, false, false), await new KnowledgeService(first).UpdateAsync(moveA, "first"));
+            Assert.Equal((true, false, false, false), await new KnowledgeService(first).UpdateAsync(moveA, "first"));
             var competing = new KnowledgeService(second).UpdateAsync(moveB, "second");
             await WaitForBlockAsync(verify, waiter);
             await transaction.CommitAsync();
-            Assert.Equal((false, false, true), await competing);
+            Assert.Equal((false, false, true, false), await competing);
 
             var points = await verify.Knowledges.AsNoTracking().ToDictionaryAsync(k => k.Id);
             Assert.Equal(moveA.ParentId, points[a.Id].ParentId);

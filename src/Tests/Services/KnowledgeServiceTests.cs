@@ -86,7 +86,7 @@ public class KnowledgeServiceTests : TestBase
         await _knowledgeService.AddAsync(knowledge, "u");
 
         knowledge.Name = "Updated";
-        var (success, isReferenced, wouldCreateCycle) = await _knowledgeService.UpdateAsync(knowledge, "user2");
+        var (success, isReferenced, wouldCreateCycle, _) = await _knowledgeService.UpdateAsync(knowledge, "user2");
 
         Assert.True(success);
         Assert.False(isReferenced);
@@ -104,7 +104,7 @@ public class KnowledgeServiceTests : TestBase
         point.ParentId = point.Id;
         point.Name = "Rejected";
 
-        Assert.Equal((false, false, true), await _knowledgeService.UpdateAsync(point, "editor"));
+        Assert.Equal((false, false, true, false), await _knowledgeService.UpdateAsync(point, "editor"));
         await _dbContext.SaveChangesAsync();
         var saved = await _dbContext.Knowledges.AsNoTracking().SingleAsync();
         Assert.Null(saved.ParentId);
@@ -118,7 +118,7 @@ public class KnowledgeServiceTests : TestBase
         var knowledge = new Knowledge { Name = "RefTest", Subject = 1, Grade = 1, IsReferenced = true };
         await _knowledgeService.AddAsync(knowledge, "u");
 
-        var (success, isReferenced, wouldCreateCycle) = await _knowledgeService.UpdateAsync(knowledge, "u");
+        var (success, isReferenced, wouldCreateCycle, _) = await _knowledgeService.UpdateAsync(knowledge, "u");
 
         Assert.False(success);
         Assert.True(isReferenced);

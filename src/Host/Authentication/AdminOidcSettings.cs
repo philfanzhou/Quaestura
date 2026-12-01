@@ -57,48 +57,6 @@ public sealed record AdminOidcSettings
             .Select(key => SectionName + ":" + key)
             .ToArray();
 
-        // Missing required fields take precedence over malformed optional values: the degraded
-        // 503 mode never inspects anything else, exactly like the replaced client's split.
-        if (missing.Length > 0)
-        {
-            return new AdminOidcSettings
-            {
-                Authority = section["Authority"] ?? string.Empty,
-                ClientId = section["ClientId"] ?? string.Empty,
-                ClientSecret = section["ClientSecret"] ?? string.Empty,
-                RedirectUri = section["RedirectUri"] ?? string.Empty,
-                PostLogoutRedirectUri = section["PostLogoutRedirectUri"] ?? string.Empty,
-                PostLogoutReturnPath = section["PostLogoutReturnPath"] ?? "/",
-                Scope = section["Scope"] ?? "openid profile",
-                SessionCookieName = section["SessionCookieName"] ?? AdminOidcConstants.SessionCookie,
-                AntiforgeryHeaderName = section["AntiforgeryHeaderName"] ?? AdminOidcConstants.CsrfHeader,
-                MissingKeys = missing
-            };
-        }
-
-        var capacity = 10_000;
-        if (section["TicketCapacity"] is { } rawCapacity)
-        {
-            if (!int.TryParse(rawCapacity, out capacity) || capacity <= 0)
-                throw new InvalidOperationException(
-                    SectionName + ":TicketCapacity must be a positive integer.");
-        }
-
-        var scope = section["Scope"] ?? "openid profile";
-        if (string.IsNullOrWhiteSpace(scope)
-            || !scope.Split(' ', StringSplitOptions.RemoveEmptyEntries).Contains("openid", StringComparer.Ordinal))
-        {
-            throw new InvalidOperationException(
-                SectionName + ":Scope is invalid; it must be a non-empty scope list that includes openid.");
-        }
-
-        var postLogoutReturnPath = section["PostLogoutReturnPath"] ?? "/";
-        if (AsLocalPath(postLogoutReturnPath) is null)
-        {
-            throw new InvalidOperationException(
-                SectionName + ":PostLogoutReturnPath must be a local absolute path that starts with exactly one slash.");
-        }
-
         var settings = new AdminOidcSettings
         {
             Authority = section["Authority"] ?? string.Empty,
@@ -106,12 +64,38 @@ public sealed record AdminOidcSettings
             ClientSecret = section["ClientSecret"] ?? string.Empty,
             RedirectUri = section["RedirectUri"] ?? string.Empty,
             PostLogoutRedirectUri = section["PostLogoutRedirectUri"] ?? string.Empty,
-            PostLogoutReturnPath = postLogoutReturnPath,
-            Scope = scope,
+            PostLogoutReturnPath = section["PostLogoutReturnPath"] ?? "/",
+            Scope = section["Scope"] ?? "openid profile",
             SessionCookieName = section["SessionCookieName"] ?? AdminOidcConstants.SessionCookie,
             AntiforgeryHeaderName = section["AntiforgeryHeaderName"] ?? AdminOidcConstants.CsrfHeader,
-            TicketCapacity = capacity
+            MissingKeys = missing
         };
+
+        // In degraded mode, optional settings are not validated.
+        if (missing.Length > 0) return settings;
+
+        var capacity = settings.TicketCapacity;
+        if (section["TicketCapacity"] is { } rawCapacity)
+        {
+            if (!int.TryParse(rawCapacity, out capacity) || capacity <= 0)
+                throw new InvalidOperationException(
+                    SectionName + ":TicketCapacity must be a positive integer.");
+        }
+
+        var scope = settings.Scope;
+        if (string.IsNullOrWhiteSpace(scope)
+            || !scope.Split(' ', StringSplitOptions.RemoveEmptyEntries).Contains("openid", StringComparer.Ordinal))
+        {
+            throw new InvalidOperationException(
+                SectionName + ":Scope is invalid; it must be a non-empty scope list that includes openid.");
+        }
+
+        var postLogoutReturnPath = settings.PostLogoutReturnPath;
+        if (AsLocalPath(postLogoutReturnPath) is null)
+        {
+            throw new InvalidOperationException(
+                SectionName + ":PostLogoutReturnPath must be a local absolute path that starts with exactly one slash.");
+        }
 
         if (!IsAcceptableAuthority(settings.Authority))
         {
@@ -152,7 +136,7 @@ public sealed record AdminOidcSettings
             throw new InvalidOperationException(SectionName + ":AntiforgeryHeaderName is required.");
         }
 
-        return settings;
+        return settings with { TicketCapacity = capacity };
     }
 
     /// <summary>

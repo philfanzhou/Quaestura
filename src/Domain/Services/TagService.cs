@@ -13,7 +13,7 @@ public interface ITagService
     Task<Tag?> GetAsync(Guid id);
     Task<(List<Tag> items, int totalPages, int totalCount)> ListAsync(int page, int size, string? name, string? sortBy);
     Task<(bool success, bool isDuplicate)> AddAsync(Tag tag, string userId);
-    Task<(bool success, bool isDuplicate)> UpdateAsync(Tag tag, string userId);
+    Task<(bool success, bool isDuplicate)> UpdateAsync(Tag tag);
     Task<(bool success, bool isReferenced)> DeleteAsync(Guid id);
 }
 
@@ -96,7 +96,7 @@ public class TagService : ITagService
         return (true, false);
     }
 
-    public async Task<(bool success, bool isDuplicate)> UpdateAsync(Tag tag, string userId)
+    public async Task<(bool success, bool isDuplicate)> UpdateAsync(Tag tag)
     {
         var existing = await _dbContext.Tags.FindAsync(tag.Id);
         if (existing == null) return (false, false);

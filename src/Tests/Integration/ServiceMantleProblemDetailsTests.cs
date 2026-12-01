@@ -484,7 +484,7 @@ public sealed class ServiceMantleProblemDetailsTests : IClassFixture<QuaesturaAp
             Task.FromResult((false, false));
 
         public Task<(bool success, bool isDuplicate)> UpdateAsync(
-            Quaestura.Database.Entity.Tag tag, string userId) =>
+            Quaestura.Database.Entity.Tag tag) =>
             Task.FromResult((false, false));
 
         public Task<(bool success, bool isReferenced)> DeleteAsync(Guid id) =>
@@ -519,7 +519,7 @@ public sealed class ServiceMantleProblemDetailsTests : IClassFixture<QuaesturaAp
             Task.FromResult((false, false));
 
         public Task<(bool success, bool isDuplicate)> UpdateAsync(
-            Quaestura.Database.Entity.Tag tag, string userId) =>
+            Quaestura.Database.Entity.Tag tag) =>
             Task.FromResult((false, false));
 
         public Task<(bool success, bool isReferenced)> DeleteAsync(Guid id) =>

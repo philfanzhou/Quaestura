@@ -91,7 +91,7 @@ public class TagServiceAdditionalTests : TestBase
     public async Task UpdateAsync_NonExisting_ReturnsFalse()
     {
         var (success, isDuplicate) = await _tagService.UpdateAsync(
-            new Tag { Id = Guid.NewGuid(), Name = "x" }, "u");
+            new Tag { Id = Guid.NewGuid(), Name = "x" });
 
         Assert.False(success);
         Assert.False(isDuplicate);
@@ -104,7 +104,7 @@ public class TagServiceAdditionalTests : TestBase
         await _tagService.AddAsync(tag, "u");
 
         var (success, isDuplicate) = await _tagService.UpdateAsync(
-            new Tag { Id = tag.Id, Name = "self" }, "u");
+            new Tag { Id = tag.Id, Name = "self" });
 
         Assert.True(success);
         Assert.False(isDuplicate);

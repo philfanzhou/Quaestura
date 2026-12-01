@@ -136,7 +136,7 @@ public class TagServiceTests : TestBase
         await _tagService.AddAsync(tag, "u");
 
         var updated = new Tag { Id = tag.Id, Name = "new", Color = "#FFFFFF", Description = "d" };
-        var (success, isDuplicate) = await _tagService.UpdateAsync(updated, "u");
+        var (success, isDuplicate) = await _tagService.UpdateAsync(updated);
 
         Assert.True(success);
         Assert.False(isDuplicate);
@@ -156,7 +156,7 @@ public class TagServiceTests : TestBase
         await _tagService.AddAsync(t2, "u");
 
         var conflict = new Tag { Id = t2.Id, Name = "first" };
-        var (success, isDuplicate) = await _tagService.UpdateAsync(conflict, "u");
+        var (success, isDuplicate) = await _tagService.UpdateAsync(conflict);
 
         Assert.False(success);
         Assert.True(isDuplicate);

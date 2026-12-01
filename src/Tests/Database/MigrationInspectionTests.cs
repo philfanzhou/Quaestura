@@ -254,10 +254,6 @@ public sealed class MigrationInspectionTests : IAsyncLifetime
         await act.Should().ThrowAsync<OperationCanceledException>();
     }
 
-    private static Task<MigrationObservationState> Inspect(QuaesturaDbContext context) =>
-        new QuaesturaMigrationExecutor(context, NullLogger.Instance)
-            .InspectAsync(CancellationToken.None).AsTask();
-
     /// <summary>Asserts the classification while surfacing the safe inspection reason on failure.</summary>
     private static async Task AssertState(
         QuaesturaDbContext context, MigrationObservationState expected)

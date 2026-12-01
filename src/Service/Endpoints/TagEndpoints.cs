@@ -120,7 +120,7 @@ public static class TagEndpoints
                     "QUAESTURA_FORBIDDEN_NOT_OWNER");
             }
 
-            var (success, isDuplicate) = await service.UpdateAsync(tag, userId);
+            var (success, isDuplicate) = await service.UpdateAsync(tag);
             if (isDuplicate)
                 throw new DomainException(
                     "Tag with same name already exists",

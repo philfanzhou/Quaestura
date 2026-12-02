@@ -74,9 +74,7 @@ public sealed class QuestionResponseTests(QuaesturaApiFactory factory) : IClassF
     [Fact]
     public async Task Upload_IgnoresLegacyMistakeId()
     {
-        using var client = factory.CreateClient();
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer",
-            QuaesturaApiFactory.CreateToken("https://identity.test.ruoyu.study", "teacher"));
+        using var client = factory.CreateTeacherClient();
         using var form = new MultipartFormDataContent
         {
             { new StringContent("""{"studentId":"example-student","mistakeId":"obsolete"}"""), "question" },

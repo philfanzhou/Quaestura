@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -31,8 +30,7 @@ public sealed class QuestionClassificationTests(QuaesturaApiFactory factory) : I
         var original = new Question { Grade = 7, Subject = 2 };
         db.Add(new QuestionContent { Question = original, Content = "Original", Analysis = "Original explanation" });
         await db.SaveChangesAsync();
-        using var client = host.CreateClient();
-        Authenticate(client);
+        using var client = host.CreateTeacherClient();
         var url = $"/admin/questions/{original.Id}";
         var before = await client.GetFromJsonAsync<JsonObject>(url);
         var count = await db.Questions.CountAsync();
@@ -52,8 +50,7 @@ public sealed class QuestionClassificationTests(QuaesturaApiFactory factory) : I
     [InlineData(9, 12)]
     public async Task BoundaryCodesCanBeCreatedAndFound(int subject, int grade)
     {
-        using var client = factory.CreateClient();
-        Authenticate(client);
+        using var client = factory.CreateTeacherClient();
         using var create = await Edit(client, null, subject, grade, withPicture: false);
         create.EnsureSuccessStatusCode();
         var result = await create.Content.ReadFromJsonAsync<JsonElement>();
@@ -70,8 +67,7 @@ public sealed class QuestionClassificationTests(QuaesturaApiFactory factory) : I
         var question = new Question { Subject = 0, Grade = 18 };
         db.Add(new QuestionContent { Question = question, Content = "Original", Analysis = "Old" });
         await db.SaveChangesAsync();
-        using var client = factory.CreateClient();
-        Authenticate(client);
+        using var client = factory.CreateTeacherClient();
         using var edit = await Edit(client, question.Id, 0, 18, false, """{"analysis":"New explanation"}""");
         edit.EnsureSuccessStatusCode();
         var url = $"/admin/questions/{question.Id}";
@@ -102,8 +98,7 @@ public sealed class QuestionClassificationTests(QuaesturaApiFactory factory) : I
         var point = new Knowledge { Name = "Legacy scope", Subject = subject, Grade = grade };
         db.AddRange(first, second, point);
         await db.SaveChangesAsync();
-        using var client = factory.CreateClient();
-        Authenticate(client);
+        using var client = factory.CreateTeacherClient();
         using var batch = await client.PostAsJsonAsync("/admin/question-knowledges/batch-tag",
             new { questionIds = new[] { first.Id, second.Id }, knowledgeId = point.Id, subject, grade });
         await AssertInvalidAsync(batch, field);
@@ -140,8 +135,7 @@ public sealed class QuestionClassificationTests(QuaesturaApiFactory factory) : I
         db.Add(new QuestionContent { QuestionId = question.Id, Content = "Original", CorrectAnswer = "A", Analysis = "Original explanation" });
         await db.SaveChangesAsync();
         db.ChangeTracker.Clear();
-        using var client = host.CreateClient();
-        Authenticate(client);
+        using var client = host.CreateTeacherClient();
         var url = $"/admin/questions/{question.Id}";
         var original = await client.GetFromJsonAsync<JsonObject>(url);
         using var response = await Edit(client, question.Id, subject, grade, withPicture: true);
@@ -171,8 +165,7 @@ public sealed class QuestionClassificationTests(QuaesturaApiFactory factory) : I
         var binding = new QuestionKnowledge { Question = history, Knowledge = point };
         db.AddRange(binding, unbound);
         await db.SaveChangesAsync();
-        using var client = factory.CreateClient();
-        Authenticate(client);
+        using var client = factory.CreateTeacherClient();
         foreach (var (id, subject, grade) in new[] { (history.Id, 2, 7), (history.Id, 2, 8), (unbound.Id, 1, 9) })
         {
             using var result = await Edit(client, id, subject, grade, withPicture: false);
@@ -183,9 +176,6 @@ public sealed class QuestionClassificationTests(QuaesturaApiFactory factory) : I
             Assert.Equal(binding.Id, await db.QuestionKnowledges.Where(r => r.QuestionId == history.Id).Select(r => r.Id).SingleAsync());
         }
     }
-
-    private static void Authenticate(HttpClient client) => client.DefaultRequestHeaders.Authorization =
-        new AuthenticationHeaderValue("Bearer", QuaesturaApiFactory.CreateToken("https://identity.test.ruoyu.study", "teacher"));
 
     private static async Task<HttpResponseMessage> Edit(HttpClient client, Guid? id, int subject, int grade, bool withPicture,
         string content = """{"content":"Edited","correctAnswer":"B","analysis":"Edited explanation"}""")

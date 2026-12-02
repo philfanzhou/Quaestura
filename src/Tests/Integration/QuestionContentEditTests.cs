@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -19,7 +18,7 @@ public sealed class QuestionContentEditTests(QuaesturaApiFactory factory) : ICla
     [InlineData(" \t\n")]
     public async Task ClearingTheOnlyStemRejectsTheEntireEdit(string blank)
     {
-        using var client = CreateClient();
+        using var client = factory.CreateTeacherClient();
         var id = await SeedAsync("Solve 2x + 3 = 11");
         var url = $"/admin/questions/{id}";
         var before = await client.GetFromJsonAsync<JsonObject>(url);
@@ -34,7 +33,7 @@ public sealed class QuestionContentEditTests(QuaesturaApiFactory factory) : ICla
     [Fact]
     public async Task EditCanChangeJustTheExplanationOrReplaceTheStem()
     {
-        using var client = CreateClient();
+        using var client = factory.CreateTeacherClient();
         var id = await SeedAsync("Original stem");
         var url = $"/admin/questions/{id}";
         using var explanation = await EditAsync(client, id, new { analysis = "New explanation" });
@@ -54,7 +53,7 @@ public sealed class QuestionContentEditTests(QuaesturaApiFactory factory) : ICla
     [Fact]
     public async Task PictureOnlyQuestionKeepsItsPictureWhenEditingWithoutAnUpload()
     {
-        using var client = CreateClient();
+        using var client = factory.CreateTeacherClient();
         const string paths = """["questions/geometry.png"]""";
         var id = await SeedAsync(null, paths);
         using var edit = await EditAsync(client, id, new { content = "", analysis = "Read the diagram" });
@@ -70,7 +69,7 @@ public sealed class QuestionContentEditTests(QuaesturaApiFactory factory) : ICla
     [Fact]
     public async Task EditingALegacyEmptyQuestionDoesNotRequireBackfillingItsStem()
     {
-        using var client = CreateClient();
+        using var client = factory.CreateTeacherClient();
         var id = await SeedAsync("  ", "[]");
         using var edit = await EditAsync(client, id, new { analysis = "Updated explanation" });
         edit.EnsureSuccessStatusCode();
@@ -88,14 +87,6 @@ public sealed class QuestionContentEditTests(QuaesturaApiFactory factory) : ICla
         db.Add(new QuestionContent { QuestionId = question.Id, Content = stem, CorrectAnswer = "Original answer", Analysis = "Original explanation" });
         await db.SaveChangesAsync();
         return question.Id;
-    }
-
-    private HttpClient CreateClient()
-    {
-        var client = factory.CreateClient();
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer",
-            QuaesturaApiFactory.CreateToken("https://identity.test.ruoyu.study", "teacher"));
-        return client;
     }
 
     private static async Task<HttpResponseMessage> EditAsync(HttpClient client, Guid id, object content, int level = 0)

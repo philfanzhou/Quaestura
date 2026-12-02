@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -13,9 +12,7 @@ public sealed class QuestionUploadTests(QuaesturaApiFactory factory) : IClassFix
     [Fact]
     public async Task InvalidEditId_LeavesTheCatalogUnchanged_AndValidEditUpdatesTheOriginal()
     {
-        using var client = factory.CreateClient();
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer",
-            QuaesturaApiFactory.CreateToken("https://identity.test.ruoyu.study", "teacher"));
+        using var client = factory.CreateTeacherClient();
 
         using var created = await UploadAsync(client, new { level = 1 }, "Original stem");
         created.EnsureSuccessStatusCode();
@@ -50,9 +47,7 @@ public sealed class QuestionUploadTests(QuaesturaApiFactory factory) : IClassFix
     [Fact]
     public async Task MalformedJsonAndEmptyCreate_Answer400WithoutTouchingTheCatalog()
     {
-        using var client = factory.CreateClient();
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer",
-            QuaesturaApiFactory.CreateToken("https://identity.test.ruoyu.study", "teacher"));
+        using var client = factory.CreateTeacherClient();
         const string search = "/admin/questions?subject=2&grade=7";
         var before = await client.GetFromJsonAsync<JsonElement>(search);
 

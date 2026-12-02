@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.DependencyInjection;
@@ -15,7 +14,7 @@ public sealed class KnowledgeHierarchyTests(QuaesturaApiFactory factory) : IClas
     [Fact]
     public async Task MalformedParentOnCreateReturnsBadRequestWithoutAddingAPoint()
     {
-        using var client = CreateClient();
+        using var client = factory.CreateTeacherClient();
         var before = await client.GetFromJsonAsync<JsonObject>("/admin/knowledges");
 
         using var response = await client.PostAsJsonAsync("/admin/knowledges",
@@ -29,7 +28,7 @@ public sealed class KnowledgeHierarchyTests(QuaesturaApiFactory factory) : IClas
     [Fact]
     public async Task MalformedParentOnEditPreservesTheOriginalParentAndFields()
     {
-        using var client = CreateClient();
+        using var client = factory.CreateTeacherClient();
         var parent = await CreateAsync(client, "Fractions");
         var child = await CreateAsync(client, "Proper fractions", parent);
         var before = await ReadAsync(client, child);
@@ -49,7 +48,7 @@ public sealed class KnowledgeHierarchyTests(QuaesturaApiFactory factory) : IClas
     [InlineData("   ")]
     public async Task BlankParentMovesAnExistingChildToRoot(string parentId)
     {
-        using var client = CreateClient();
+        using var client = factory.CreateTeacherClient();
         var parent = await CreateAsync(client, $"Parent-{Guid.NewGuid()}");
         var child = await CreateAsync(client, $"Child-{Guid.NewGuid()}", parent);
 
@@ -62,7 +61,7 @@ public sealed class KnowledgeHierarchyTests(QuaesturaApiFactory factory) : IClas
     [Fact]
     public async Task MovingUnderSelfOrAnyDescendantRejectsTheEntireEdit()
     {
-        using var client = CreateClient();
+        using var client = factory.CreateTeacherClient();
         var root = await CreateAsync(client, "Geometry");
         var child = await CreateAsync(client, "Shapes", root);
         var grandchild = await CreateAsync(client, "Triangles", child);
@@ -80,7 +79,7 @@ public sealed class KnowledgeHierarchyTests(QuaesturaApiFactory factory) : IClas
     [Fact]
     public async Task BranchCanMoveToAnotherParentAndBackToRootWithItsChildren()
     {
-        using var client = CreateClient();
+        using var client = factory.CreateTeacherClient();
         var oldParent = await CreateAsync(client, "Arithmetic");
         var newParent = await CreateAsync(client, "Algebra");
         var branch = await CreateAsync(client, "Operations", oldParent);
@@ -109,7 +108,7 @@ public sealed class KnowledgeHierarchyTests(QuaesturaApiFactory factory) : IClas
         a.ParentId = b.Id;
         await db.SaveChangesAsync();
 
-        using var client = CreateClient();
+        using var client = factory.CreateTeacherClient();
         var outside = await CreateAsync(client, "Independent");
         var before = await ReadAsync(client, outside);
         using var rejected = await EditAsync(client, outside, a.Id);
@@ -127,7 +126,7 @@ public sealed class KnowledgeHierarchyTests(QuaesturaApiFactory factory) : IClas
     [Fact]
     public async Task MalformedParentFilterOnTheListReturnsBadRequest()
     {
-        using var client = CreateClient();
+        using var client = factory.CreateTeacherClient();
         using var response = await client.GetAsync("/admin/knowledges?parentId=not-a-uuid");
         await AssertInvalidParentAsync(response);
     }
@@ -135,7 +134,7 @@ public sealed class KnowledgeHierarchyTests(QuaesturaApiFactory factory) : IClas
     [Fact]
     public async Task RenamingAnUnreferencedPointOntoAnExistingSubjectGradeNameAnswers409AndKeepsTheOriginal()
     {
-        using var client = CreateClient();
+        using var client = factory.CreateTeacherClient();
         var firstName = $"First-{Guid.NewGuid():N}";
         var first = await CreateAsync(client, firstName);
         var second = await CreateAsync(client, $"Second-{Guid.NewGuid():N}");
@@ -147,14 +146,6 @@ public sealed class KnowledgeHierarchyTests(QuaesturaApiFactory factory) : IClas
         var problem = await response.Content.ReadFromJsonAsync<JsonObject>();
         Assert.Equal("QUAESTURA_KNOWLEDGE_DUPLICATE", (string?)problem!["quaesturaErrorCode"]);
         Assert.True(JsonNode.DeepEquals(before, await ReadAsync(client, second)));
-    }
-
-    private HttpClient CreateClient()
-    {
-        var client = factory.CreateClient();
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer",
-            QuaesturaApiFactory.CreateToken("https://identity.test.ruoyu.study", "teacher"));
-        return client;
     }
 
     private static async Task<Guid> CreateAsync(HttpClient client, string name, Guid? parentId = null)

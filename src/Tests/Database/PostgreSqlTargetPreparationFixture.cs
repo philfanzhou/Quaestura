@@ -99,22 +99,8 @@ public sealed class PostgreSqlTargetPreparationFixture : IAsyncLifetime
         return name;
     }
 
-    public async Task DropDatabaseIfExistsAsync(string database)
-    {
-        await using var connection = new NpgsqlConnection(GetConnectionString("postgres"));
-        await connection.OpenAsync();
-        await using var terminate = connection.CreateCommand();
-        terminate.CommandText = """
-            SELECT pg_terminate_backend(pid)
-            FROM pg_stat_activity
-            WHERE datname = @name AND pid <> pg_backend_pid()
-            """;
-        terminate.Parameters.AddWithValue("@name", database);
-        await terminate.ExecuteNonQueryAsync();
-        await using var drop = connection.CreateCommand();
-        drop.CommandText = $"DROP DATABASE IF EXISTS \"{database}\"";
-        await drop.ExecuteNonQueryAsync();
-    }
+    public Task DropDatabaseIfExistsAsync(string database) =>
+        TestDatabaseCleanup.DropIfExistsAsync(GetConnectionString("postgres"), database);
 
     public async Task CreateRoleAsync(string name, string password, bool createDb)
     {

@@ -213,11 +213,27 @@ An omitted, null, empty or whitespace-only `id` creates a question. Any other va
 
 ```json
 {
-  "content": "Question stem",
+  "content": "Choose the view of this solid. [[image:1]]",
+  "contentFormat": "rich",
+  "options": ["[[image:2]]", "[[image:3]]", "[[image:4]]", "[[image:5]]"],
+  "sources": ["Grade 9 mathematics mock exam"],
   "correctAnswer": "Correct answer",
   "analysis": "Explanation"
 }
 ```
+
+The example uses five multipart pictures in upload order. In a rich stem or any option,
+`[[image:1]]` refers to the first picture of this question. The same index addresses
+the returned `picturePaths` list after URLs are resolved. Keep picture slots in the same
+order when replacing files, or send updated references with the replacement. Out-of-range
+references reject the edit. Unreferenced pictures remain available in the detail gallery.
+
+Use `$...$` for inline LaTeX, `$$...$$` for display LaTeX, and `\$` for a literal
+dollar sign in rich text. Plain stems (the default for new and historical questions)
+are displayed literally. Options use rich text and are returned in presentation order.
+Sources are optional names. In an update, omitting a field or sending null retains its
+value. Sending an empty array clears that list. Read responses return `[]` for absent
+lists and `plain` for an unmarked stem. Answers and explanations remain per question.
 
 **Response 200**:
 

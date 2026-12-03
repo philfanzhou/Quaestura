@@ -190,6 +190,9 @@ public static class QuestionEndpoints
 
         // Validate and read uploaded pictures
         var pictureFiles = form.Files.GetFiles("pictures");
+        if (questionId == null)
+            QuestionPresentation.Validate(contentPayload?.ContentFormat, contentPayload?.Content,
+                contentPayload?.Options, contentPayload?.Sources, pictureFiles.Count);
         var pictureStreams = new List<(Stream stream, string fileName, string contentType)>();
 
         try
@@ -210,6 +213,9 @@ public static class QuestionEndpoints
                 : new QuestionContent
                 {
                     Content = contentPayload.Content,
+                    ContentFormat = contentPayload.ContentFormat,
+                    Options = contentPayload.Options,
+                    Sources = contentPayload.Sources,
                     CorrectAnswer = contentPayload.CorrectAnswer,
                     Analysis = contentPayload.Analysis,
                 };
@@ -233,7 +239,7 @@ public static class QuestionEndpoints
                     if (pictureStreams.Count == 0) return null;
                     var paths = await ossService.UploadPicturesAsync(pictureStreams);
                     return paths.Count > 0 ? paths : null;
-                });
+                }, pictureStreams.Count == 0 ? null : pictureStreams.Count);
                 if (!updated)
                     throw new EntityNotFoundException("Question", questionPayload.Id!);
                 resultId = entity.Id.ToString();

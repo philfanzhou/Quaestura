@@ -23,6 +23,9 @@ public class CreateQuestionRequest
 public class QuestionContentPayload
 {
     public string? Content { get; set; }
+    public string? ContentFormat { get; set; }
+    public string[]? Sources { get; set; }
+    public string[]? Options { get; set; }
     public string? CorrectAnswer { get; set; }
     public string? Analysis { get; set; }
 }

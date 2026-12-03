@@ -150,10 +150,13 @@ internal static class MigrationGoldenStates
 
     internal static async Task EnsureCreatedLegacyAsync(QuaesturaDbContext context)
     {
-        await context.Database.EnsureCreatedAsync();
-        await ExecuteRawAsync(context, "DROP TABLE knowledge_change");
-        // Historical EnsureCreated databases had this column and no migration history.
-        await ExecuteRawAsync(context, "ALTER TABLE question ADD COLUMN mistake_id character varying(36)");
+        // Recreate the original EnsureCreated schema, independent of later catalog changes.
+        var options = new DbContextOptionsBuilder<QuaesturaDbContext>()
+            .UseNpgsql(context.Database.GetDbConnection())
+            .UseModel(new Quaestura.Database.Migrations.AddTags().TargetModel)
+            .Options;
+        using var historical = new QuaesturaDbContext(options);
+        await historical.Database.EnsureCreatedAsync();
     }
 
     internal static Task DropHistoryAsync(QuaesturaDbContext context) =>

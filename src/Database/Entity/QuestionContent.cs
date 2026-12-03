@@ -14,6 +14,15 @@ public class QuestionContent
     [Column("content")]
     public string? Content { get; set; }
 
+    [Column("content_format")]
+    public string? ContentFormat { get; set; }
+
+    [Column("options")]
+    public string[]? Options { get; set; }
+
+    [Column("sources")]
+    public string[]? Sources { get; set; }
+
     [Column("correct_answer")]
     public string? CorrectAnswer { get; set; }
 

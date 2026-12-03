@@ -241,9 +241,21 @@ namespace Quaestura.Database.Migrations
                         .HasColumnType("text")
                         .HasColumnName("content");
 
+                    b.Property<string>("ContentFormat")
+                        .HasColumnType("text")
+                        .HasColumnName("content_format");
+
                     b.Property<string>("CorrectAnswer")
                         .HasColumnType("text")
                         .HasColumnName("correct_answer");
+
+                    b.PrimitiveCollection<string[]>("Options")
+                        .HasColumnType("text[]")
+                        .HasColumnName("options");
+
+                    b.PrimitiveCollection<string[]>("Sources")
+                        .HasColumnType("text[]")
+                        .HasColumnName("sources");
 
                     b.HasKey("QuestionId");
 

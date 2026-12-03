@@ -1,0 +1,63 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using Moq;
+using Quaestura.Domain.Services;
+using Quaestura.Tests.Authentication;
+using Xunit;
+
+namespace Quaestura.Tests.Integration;
+
+public sealed class QuestionPresentationTests(QuaesturaApiFactory factory) : IClassFixture<QuaesturaApiFactory>
+{
+    [Fact]
+    public async Task PictureOptionsRoundTripAndEditsPreserveOrExplicitlyClearLists()
+    {
+        var oss = new Mock<IOssQuestionService>();
+        string[] paths = ["stem", "a", "b", "c", "d"];
+        oss.Setup(x => x.UploadPicturesAsync(It.IsAny<IEnumerable<(Stream, string, string)>>()))
+            .ReturnsAsync(paths.ToList());
+        oss.Setup(x => x.GetPictureUrls(It.IsAny<IEnumerable<string>>())).ReturnsAsync(paths.ToList());
+        using var host = factory.WithWebHostBuilder(b => b.ConfigureTestServices(s => s.AddSingleton(oss.Object)));
+        using var client = host.CreateTeacherClient();
+        string[] options = ["[[image:2]]", "[[image:3]]", "$x^2$ [[image:4]]", "[[image:5]]"];
+        string[] sources = ["模拟卷一", "模拟卷二"];
+        using var created = await Send(null, new { content = "如图 [[image:1]]", contentFormat = "rich", options, sources }, 5);
+        created.EnsureSuccessStatusCode();
+        var id = (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("data").GetProperty("id").GetGuid();
+        using var edit = await Send(id, new { correctAnswer = "B" });
+        edit.EnsureSuccessStatusCode();
+        using var invalid = await Send(id, new { analysis = "rejected" }, 2);
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+        oss.Verify(x => x.UploadPicturesAsync(It.IsAny<IEnumerable<(Stream, string, string)>>()), Times.Once);
+
+        var question = (await client.GetFromJsonAsync<JsonElement>($"/admin/questions/{id}")).GetProperty("data");
+        Assert.Equal(options, question.GetProperty("options").Deserialize<string[]>());
+        Assert.Equal(sources, question.GetProperty("sources").Deserialize<string[]>());
+        Assert.Equal(paths, question.GetProperty("picturePaths").Deserialize<string[]>());
+        Assert.Equal("rich", question.GetProperty("contentFormat").GetString());
+        Assert.Equal("B", question.GetProperty("correctAnswer").GetString());
+        Assert.Equal("", question.GetProperty("analysis").GetString());
+
+        using var cleared = await Send(id, new { options = Array.Empty<string>(), sources = Array.Empty<string>() });
+        cleared.EnsureSuccessStatusCode();
+        question = (await client.GetFromJsonAsync<JsonElement>($"/admin/questions/{id}")).GetProperty("data");
+        Assert.Empty(question.GetProperty("options").EnumerateArray());
+        Assert.Empty(question.GetProperty("sources").EnumerateArray());
+
+        async Task<HttpResponseMessage> Send(Guid? questionId, object content, int pictureCount = 0)
+        {
+            using var form = new MultipartFormDataContent
+            {
+                { new StringContent(JsonSerializer.Serialize(new { id = questionId, type = 1 })), "question" },
+                { new StringContent(JsonSerializer.Serialize(content)), "content" },
+                { new StringContent("2"), "subject" }, { new StringContent("9"), "grade" }
+            };
+            for (var i = 0; i < pictureCount; ++i)
+                form.Add(new ByteArrayContent([137, 80, 78, 71, 13, 10, 26, 10]), "pictures", $"{i}.png");
+            return await client.PostAsync("/admin/questions", form);
+        }
+    }
+}

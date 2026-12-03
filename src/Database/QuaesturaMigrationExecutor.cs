@@ -61,11 +61,13 @@ public sealed class QuaesturaMigrationExecutor : IDatabaseMigrationExecutor
     internal const string InitialCreateMigrationId = "20260504115924_InitialCreate";
     internal const string AddTagsMigrationId = "20260926094240_AddTags";
     internal const string RemoveQuestionMistakeIdMigrationId = "20261128081711_RemoveQuestionMistakeId";
+    internal const string AddKnowledgeChangesMigrationId = "20261129015852_AddKnowledgeChanges";
     internal const string HistoryTableName = "__EFMigrationsHistory";
 
     /// <summary>The ordered migration contract this executor supports.</summary>
     internal static readonly IReadOnlyList<string> KnownMigrationIds =
-        [InitialCreateMigrationId, AddTagsMigrationId, RemoveQuestionMistakeIdMigrationId, "20261129015852_AddKnowledgeChanges"];
+        [InitialCreateMigrationId, AddTagsMigrationId, RemoveQuestionMistakeIdMigrationId, AddKnowledgeChangesMigrationId,
+         "20261203085857_AddQuestionPresentation"];
 
     /// <summary>Business tables created by <see cref="InitialCreateMigrationId"/>.</summary>
     internal static readonly IReadOnlyList<string> InitialTableNames =
@@ -325,6 +327,14 @@ public sealed class QuaesturaMigrationExecutor : IDatabaseMigrationExecutor
                 $"business tables are partially present without migration history: found [{Join(presentBusinessTables)}]");
         }
 
+        if (applied.Contains(AddKnowledgeChangesMigrationId))
+        {
+            var previous = _context.GetService<IModelRuntimeInitializer>().Initialize(new Migrations.AddKnowledgeChanges().TargetModel);
+            var mismatch = ValidateTables(snapshot, BuildExpectedTables(previous, KnownTableNames), KnownTableNames);
+            return mismatch == null
+                ? MigrationInspection.Of(MigrationObservationState.PendingMigration, "the previous catalog schema verifies")
+                : MigrationInspection.Failed($"the previous catalog schema does not verify: {mismatch}");
+        }
         if (presentBusinessTables.Contains("knowledge_change"))
             return MigrationInspection.Failed("knowledge_change exists before its migration was applied");
 

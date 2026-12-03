@@ -46,6 +46,30 @@ public sealed class MigrationExecutionTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task QuestionPresentationUpgradeAcceptsThePreviousSchemaAndPreservesPlainStems()
+    {
+        using var context = _fixture.CreateContext(_database);
+        const string previous = QuaesturaMigrationExecutor.AddKnowledgeChangesMigrationId;
+        await context.Database.MigrateAsync(previous);
+        var question = new Quaestura.Database.Entity.Question { Subject = 2, Grade = 9 };
+        context.Questions.Add(question);
+        await context.SaveChangesAsync();
+        await context.Database.ExecuteSqlInterpolatedAsync(
+            $"INSERT INTO question_content(question_id,content) VALUES ({question.Id},'plain stem')");
+        var result = await MigrationOrchestration.OrchestrateAsync(context, _fixture.GetConnectionString(_database));
+        result.Succeeded.Should().BeTrue();
+        await AssertCurrentContractAsync(context);
+        var content = await context.QuestionContents.SingleAsync();
+        content.Content.Should().Be("plain stem");
+        content.ContentFormat.Should().BeNull();
+        content.Options.Should().BeNull();
+        content.Sources.Should().BeNull();
+        await context.Database.MigrateAsync(previous);
+        (await new QuaesturaMigrationExecutor(context).InspectAsync())
+            .Should().Be(ServiceMantle.Migration.MigrationObservationState.PendingMigration);
+    }
+
+    [Fact]
     public async Task PreviousCatalogUpgradesAndRollsBackWithoutRewritingKnowledge()
     {
         using var context = _fixture.CreateContext(_database);

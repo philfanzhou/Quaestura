@@ -15,7 +15,7 @@ public interface IQuestionService
 {
     Task<(Question question, QuestionContent? content)> AddAsync(string userId, Question entity, QuestionContent? content, List<string> picturePaths, int subject, int grade);
     Task<(Question question, QuestionContent? content)?> GetAsync(Guid id);
-    Task<bool> UpdateWithPicturesAsync(Question entity, QuestionContent? content, Func<Task<List<string>?>> getPicturePaths);
+    Task<bool> UpdateWithPicturesAsync(Question entity, QuestionContent? content, Func<Task<List<string>?>> getPicturePaths, int? replacementCount = null);
     Task<List<QuestionWithContent>> GetByIdsAsync(List<Guid> ids);
     Task<bool> DeleteAsync(Guid id);
 }
@@ -37,6 +37,7 @@ public class QuestionService : IQuestionService
         }
 
         if (InvalidQuestionClassification.Check(subject, grade) is { } error) throw error;
+        QuestionPresentation.Validate(content?.ContentFormat, content?.Content, content?.Options, content?.Sources, picturePaths.Count);
         entity.Id = Guid.NewGuid();
         entity.CreatedAt = DateTimeOffset.UtcNow;
         entity.UpdatedAt = DateTimeOffset.UtcNow;
@@ -69,10 +70,10 @@ public class QuestionService : IQuestionService
         return (question, content);
     }
 
-    public Task<bool> UpdateWithPicturesAsync(Question entity, QuestionContent? content, Func<Task<List<string>?>> getPicturePaths) =>
-        KnowledgeReferences.ChangeAsync(_dbContext, entity.Id, [], () => ApplyEditAsync(entity, content, getPicturePaths));
+    public Task<bool> UpdateWithPicturesAsync(Question entity, QuestionContent? content, Func<Task<List<string>?>> getPicturePaths, int? replacementCount = null) =>
+        KnowledgeReferences.ChangeAsync(_dbContext, entity.Id, [], () => ApplyEditAsync(entity, content, getPicturePaths, replacementCount));
 
-    private async Task<bool> ApplyEditAsync(Question entity, QuestionContent? content, Func<Task<List<string>?>> getPicturePaths)
+    private async Task<bool> ApplyEditAsync(Question entity, QuestionContent? content, Func<Task<List<string>?>> getPicturePaths, int? replacementCount)
     {
         // Compare the edit to persisted values under the question lock, even when the caller
         // has already modified the entities tracked by this context.
@@ -104,13 +105,28 @@ public class QuestionService : IQuestionService
             }
         }
 
-        var picturePaths = await getPicturePaths();
         var existing = _dbContext.Questions.Local.FirstOrDefault(q => q.Id == entity.Id) ?? _dbContext.Attach(stored.Question).Entity;
         var existingContent = await _dbContext.QuestionContents.FindAsync(entity.Id);
         var stem = content?.Content ?? existingContent?.Content;
         var paths = existing.PicturePaths;
-        if (picturePaths != null)
-            paths = picturePaths.Count == 0 ? null : JsonSerializer.Serialize(picturePaths);
+        var format = content?.ContentFormat ?? existingContent?.ContentFormat;
+        var options = content?.Options ?? existingContent?.Options;
+        var sources = content?.Sources ?? existingContent?.Sources;
+        try
+        {
+            if (replacementCount.HasValue)
+                QuestionPresentation.Validate(format, stem, options, sources, replacementCount.Value);
+            var picturePaths = await getPicturePaths();
+            if (picturePaths != null)
+                paths = picturePaths.Count == 0 ? null : JsonSerializer.Serialize(picturePaths);
+            if (replacementCount == null || picturePaths?.Count != replacementCount)
+                QuestionPresentation.Validate(format, stem, options, sources, ReadPictures(paths).Length);
+        }
+        catch (InvalidQuestionPresentation)
+        {
+            await DiscardEditAsync(existing, existingContent);
+            throw;
+        }
         if (!HasContent(stem, paths) && HasContent(stored.Stem, stored.Question.PicturePaths))
         {
             await DiscardEditAsync(existing, existingContent);
@@ -137,6 +153,9 @@ public class QuestionService : IQuestionService
             else
             {
                 existingContent.Content = stem;
+                existingContent.ContentFormat = format;
+                existingContent.Options = options;
+                existingContent.Sources = sources;
                 existingContent.CorrectAnswer = content.CorrectAnswer ?? existingContent.CorrectAnswer;
                 existingContent.Analysis = content.Analysis ?? existingContent.Analysis;
             }
@@ -148,16 +167,20 @@ public class QuestionService : IQuestionService
 
     private static bool HasContent(string? stem, string? paths)
     {
-        if (!string.IsNullOrWhiteSpace(stem)) return true;
-        if (string.IsNullOrWhiteSpace(paths)) return false;
+        return !string.IsNullOrWhiteSpace(stem) || ReadPictures(paths).Any(p => !string.IsNullOrWhiteSpace(p));
+    }
+
+    private static string[] ReadPictures(string? paths)
+    {
+        if (string.IsNullOrWhiteSpace(paths)) return [];
         try
         {
-            return JsonSerializer.Deserialize<List<string>>(paths)?.Any(p => !string.IsNullOrWhiteSpace(p)) == true;
+            return JsonSerializer.Deserialize<string[]>(paths) ?? [];
         }
         catch (JsonException)
         {
             // A malformed historical path list supplies no usable picture.
-            return false;
+            return [];
         }
     }
 

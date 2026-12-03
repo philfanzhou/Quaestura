@@ -49,6 +49,9 @@ export interface Question {
   height: number
   picturePaths: string[]
   content: string
+  contentFormat?: 'plain' | 'rich'
+  sources?: string[]
+  options?: string[]
   correctAnswer: string
   analysis: string
   userId: string | null

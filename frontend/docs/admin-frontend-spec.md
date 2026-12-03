@@ -169,7 +169,7 @@ Static files are served by the `MapWhen` block in `Program.cs` (excluding `/admi
 ### 7.1 QuestionView (question management)
 
 - List (search by subject, grade, level, type, keyword, tagId)
-- Details: a dialog showing the stem/answer/explanation (raw text in `pre`) + images (OSS presigned URLs)
+- The detail dialog displays plain stems literally. Rich stems and ordered options render embedded picture references and KaTeX formulas. Unreferenced pictures remain in the gallery. The same dialog lists optional source names and the question's answer and explanation.
 - Delete (with a confirmation dialog)
 - No create/edit (v1 scope)
 

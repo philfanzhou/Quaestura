@@ -127,6 +127,7 @@ public sealed class QuestionResponseTests(QuaesturaApiFactory factory) : IClassF
         {
             id = question.Id.ToString(), level = 4, type = 5, width = 60, height = 70,
             picturePaths = new[] { "/signed/image.png" }, content = "text", correctAnswer = "answer", analysis = "",
+            contentFormat = "plain", options = Array.Empty<string>(), sources = Array.Empty<string>(),
             userId = (string?)null, studentId = (string?)null, subject = 2, grade = 3,
             createdAt = "2026-01-02T02:00:00.123Z", updatedAt = "2026-01-03T02:00:00.123Z"
         };

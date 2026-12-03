@@ -140,7 +140,21 @@
             </div>
             <div class="detail-field">
               <div class="detail-label">题干</div>
-              <pre class="content-pre">{{ detail.content || '(空)' }}</pre>
+              <QuestionText v-if="detail.contentFormat === 'rich'" :text="detail.content"
+                :pictures="detail.picturePaths" image-label="题干插图" />
+              <pre v-else class="content-pre">{{ detail.content || '(空)' }}</pre>
+            </div>
+            <div v-if="detail.options?.length" class="detail-field">
+              <div class="detail-label">选项</div>
+              <ol type="A" class="question-options">
+                <li v-for="(option, index) in detail.options" :key="index">
+                  <QuestionText :text="option" :pictures="detail.picturePaths" image-label="选项插图" />
+                </li>
+              </ol>
+            </div>
+            <div v-if="detail.sources?.length" class="detail-field">
+              <div class="detail-label">出处</div>
+              <ul><li v-for="(source, index) in detail.sources" :key="index">{{ source }}</li></ul>
             </div>
             <div class="detail-field">
               <div class="detail-label">正确答案</div>
@@ -150,11 +164,11 @@
               <div class="detail-label">解析</div>
               <pre class="content-pre">{{ detail.analysis || '(空)' }}</pre>
             </div>
-            <div v-if="detail.picturePaths.length > 0" class="detail-field">
+            <div v-if="otherPictures.length > 0" class="detail-field">
               <div class="detail-label">图片</div>
               <div class="image-grid">
                 <img
-                  v-for="(url, idx) in detail.picturePaths"
+                  v-for="(url, idx) in otherPictures"
                   :key="idx"
                   :src="url"
                   alt="题目图片"
@@ -201,7 +215,9 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, onMounted } from 'vue'
+import { computed, ref, reactive, onMounted } from 'vue'
+import QuestionText from '../components/QuestionText.vue'
+import { questionSegments } from '../utils/questionText'
 import { questionApi } from '../services/questionApi'
 import { getApiErrorMessage } from '../components/ApiErrorHandler'
 import PaginationBar from '../components/PaginationBar.vue'
@@ -244,6 +260,19 @@ const total = ref(0)
 const loading = ref(false)
 const detailVisible = ref(false)
 const detail = ref<Question | null>(null)
+const otherPictures = computed(() => {
+  const question = detail.value
+  if (!question) return []
+  const texts = [...(question.options ?? [])]
+  if (question.contentFormat === 'rich') texts.push(question.content)
+  const used = new Set<number>()
+  for (const text of texts) {
+    for (const part of questionSegments(text)) {
+      if (part.kind === 'image') used.add(part.index)
+    }
+  }
+  return question.picturePaths.filter((_, index) => !used.has(index))
+})
 const deleteTarget = ref<Question | null>(null)
 const deleting = ref(false)
 

@@ -18,6 +18,9 @@ public class QuestionResponse
     public int Height { get; set; }
     public List<string> PicturePaths { get; set; } = new();
     public string Content { get; set; } = string.Empty;
+    public string ContentFormat { get; set; } = "plain";
+    public string[] Sources { get; set; } = [];
+    public string[] Options { get; set; } = [];
     public string CorrectAnswer { get; set; } = string.Empty;
     public string Analysis { get; set; } = string.Empty;
     public string? UserId { get; set; }
@@ -43,6 +46,9 @@ public class QuestionResponse
             CreatedAt = entity.CreatedAt.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffZ"),
             UpdatedAt = entity.UpdatedAt.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffZ"),
             Content = content?.Content ?? string.Empty,
+            ContentFormat = content?.ContentFormat ?? "plain",
+            Options = content?.Options ?? [],
+            Sources = content?.Sources ?? [],
             CorrectAnswer = content?.CorrectAnswer ?? string.Empty,
             Analysis = content?.Analysis ?? string.Empty,
         };

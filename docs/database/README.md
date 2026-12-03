@@ -69,6 +69,9 @@ Approval writes the decision and knowledge text in one transaction. The request 
 |------|------|------|------|
 | `question_id` | UUID | PK, FK → question(id) ON DELETE CASCADE | Associated question |
 | `content` | TEXT | NULL | Question content |
+| `content_format` | TEXT | NULL | Plain (default) or rich stem with image references and LaTeX |
+| `options` | TEXT[] | NULL | Ordered option contents using the rich stem syntax |
+| `sources` | TEXT[] | NULL | Optional source names |
 | `correct_answer` | TEXT | NULL | Correct answer |
 | `analysis` | TEXT | NULL | Explanation |
 

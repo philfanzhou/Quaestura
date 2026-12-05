@@ -183,6 +183,33 @@ Its address must satisfy SignaCore's `Callback:AllowedDomains`, `Callback:Requir
 `AdminPortal:AdminUserIds` (`AdminPortal__AdminUserIds__0`, `__1`, etc.) issues the admin role.
 It is separate from GET `/admin/auth/oidc/callback` and does not return tokens.
 
+For a persistent role callback, set `ttlSeconds` to `-1` when creating the
+Confidential application with SignaCore's authenticated `POST /api/admin/apps`.
+With a callback URL, `0` selects the default lifetime (one hour in SignaCore
+0.1.24-rc.8). If your deployment uses a finite lifetime, renew the registration
+before it expires.
+
+If hosted sign-in fails, check the SignaCore log for the configured client ID.
+`client_inactive` at authorization means the application is disabled.
+`App registration has expired` during token exchange means the callback
+registration expired; the user can reach the password page and still get a 400
+on return to Quaestura.
+
+To restore an application intended to stay active with a persistent callback,
+use the SignaCore management API's `PUT /api/admin/apps/{appId}/callback`.
+Supply the application's existing role callback URL and the following fields:
+
+```json
+{
+  "callbackUrl": "https://quaestura.example/admin/auth/callback",
+  "ttlSeconds": -1,
+  "isActive": true
+}
+```
+
+Replace the example origin with the one registered for this deployment. Start
+a fresh sign-in from Quaestura and verify that the question management page loads.
+
 **Breaking changes:** `POST /admin/auth/login` always returns safe 410 without reading/forwarding
 its body; the password AppId/AppSecret consumer and `IDENTITY_APP_ID/IDENTITY_APP_SECRET` shell
 mapping are removed. `AdminOidc:Enabled` is ignored. Any missing/blank required hosted field permits

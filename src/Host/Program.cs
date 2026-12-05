@@ -292,6 +292,7 @@ async Task<bool> TryWriteInjectedIndexHtml(HttpContext context)
 
 app.MapWhen(
     context => !context.Request.Path.StartsWithSegments("/admin")
+             && !context.Request.Path.StartsWithSegments("/internal")
              && !context.Request.Path.StartsWithSegments("/health")
              && !context.Request.Path.StartsWithSegments("/swagger"),
     spaApp =>
@@ -338,6 +339,7 @@ app.UseAuthorization();
 
 // Map endpoints
 app.MapQuestionEndpoints();
+app.MapWorksheetCatalog();
 app.MapKnowledgeEndpoints();
 app.MapKnowledgeChangeEndpoints();
 app.MapQuestionKnowledgeEndpoints();

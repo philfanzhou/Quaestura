@@ -68,6 +68,15 @@ A missing or invalid JWT → 401 Unauthorized (returned by the authentication mi
 
 ## 2. Endpoints
 
+### Internal worksheet reader
+
+A trusted Teacher Portal can use `/internal/v1/worksheet-catalog/questions` (GET),
+`/questions/batch-get` (POST under the same prefix) and `/tags` (GET under the same prefix).
+They follow the corresponding catalog read contracts below. Configure the same secret
+`WorksheetCatalog:ReaderKey` on both services and send it as `X-Worksheet-Reader`.
+An unset or incorrect key denies access. Restrict this route to the internal network.
+The credential grants no catalog writes. The portal must enforce its teacher, subject and learner boundaries.
+
 ### 2.1 Question management `/admin/questions`
 
 #### GET `/admin/questions`

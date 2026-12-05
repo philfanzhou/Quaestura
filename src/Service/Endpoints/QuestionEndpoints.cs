@@ -36,7 +36,7 @@ public static class QuestionEndpoints
         return app;
     }
 
-    private static async Task<IResult> SearchQuestions(
+    internal static async Task<IResult> SearchQuestions(
         QuestionSearch search,
         IOssQuestionService ossService,
         [FromQuery] string? keyword,
@@ -94,7 +94,7 @@ public static class QuestionEndpoints
         return Results.Ok(new { success = true, data = dto });
     }
 
-    private static async Task<IResult> BatchGetQuestions(
+    internal static async Task<IResult> BatchGetQuestions(
         BatchGetQuestionsRequest request,
         IQuestionService service,
         IOssQuestionService ossService)

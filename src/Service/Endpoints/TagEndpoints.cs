@@ -31,7 +31,7 @@ public static class TagEndpoints
     // GET endpoints are available to any authenticated user (including students,
     // who consume tags). The FallbackPolicy already enforces authentication.
 
-    private static async Task<IResult> ListTags(
+    internal static async Task<IResult> ListTags(
         ITagService service,
         [FromQuery] string? name,
         [FromQuery] string? sortBy,

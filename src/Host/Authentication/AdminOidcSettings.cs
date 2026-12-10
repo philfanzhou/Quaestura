@@ -170,20 +170,30 @@ public sealed record AdminOidcSettings
         return value;
     }
 
-    private static bool IsAcceptableAuthority(string? value)
-    {
-        return Uri.TryCreate(value, UriKind.Absolute, out var uri)
-            && uri.UserInfo.Length == 0 && uri.Query.Length == 0 && uri.Fragment.Length == 0
-            && uri.AbsolutePath is "/" or ""
-            && (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp);
-    }
+    private static bool IsAcceptableAuthority(string? value) =>
+        TryGetPlainHttpUri(value) is { } uri && uri.AbsolutePath is "/" or "";
 
-    private static bool IsAcceptableRedirectUri(string? value)
+    private static bool IsAcceptableRedirectUri(string? value) =>
+        TryGetPlainHttpUri(value) is { } uri
+        && !string.IsNullOrEmpty(uri.AbsolutePath) && uri.AbsolutePath != "/";
+
+    /// <summary>
+    /// Parses an absolute HTTP or HTTPS URI that carries no user information, query, or
+    /// fragment. Each caller adds its own path rule on top of this shared shape.
+    /// </summary>
+    private static Uri? TryGetPlainHttpUri(string? value)
     {
-        return Uri.TryCreate(value, UriKind.Absolute, out var uri)
-            && uri.UserInfo.Length == 0 && uri.Query.Length == 0 && uri.Fragment.Length == 0
-            && !string.IsNullOrEmpty(uri.AbsolutePath) && uri.AbsolutePath != "/"
-            && (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp);
+        if (!Uri.TryCreate(value, UriKind.Absolute, out var uri))
+        {
+            return null;
+        }
+
+        if (uri.UserInfo.Length != 0 || uri.Query.Length != 0 || uri.Fragment.Length != 0)
+        {
+            return null;
+        }
+
+        return (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp) ? uri : null;
     }
 
     public override string ToString() => "AdminOidcSettings";

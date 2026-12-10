@@ -66,15 +66,7 @@ public static class QuestionEndpoints
             await ResolvePictureUrlsAsync(ossService, dto, logger);
         }
 
-        return Results.Ok(new
-        {
-            success = true,
-            data = dtos,
-            total = totalCount,
-            page,
-            size,
-            totalPages,
-        });
+        return PagedResponse.Ok(dtos, totalCount, page, size, totalPages);
     }
 
     private static async Task<IResult> GetQuestion(

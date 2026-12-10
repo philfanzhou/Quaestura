@@ -18,15 +18,7 @@ internal static class RelatedQuestionPage
     {
         if (totalCount == 0)
         {
-            return Results.Ok(new
-            {
-                success = true,
-                data = new List<object>(),
-                total = 0,
-                page,
-                size,
-                totalPages = 0,
-            });
+            return PagedResponse.Ok(new List<object>(), 0, page, size, 0);
         }
 
         var totalPages = (int)Math.Ceiling(totalCount / (double)size);
@@ -37,14 +29,6 @@ internal static class RelatedQuestionPage
         foreach (var dto in responses)
             await QuestionEndpoints.ResolvePictureUrlsAsync(ossService, dto, logger);
 
-        return Results.Ok(new
-        {
-            success = true,
-            data = responses,
-            total = totalCount,
-            page,
-            size,
-            totalPages,
-        });
+        return PagedResponse.Ok(responses, totalCount, page, size, totalPages);
     }
 }

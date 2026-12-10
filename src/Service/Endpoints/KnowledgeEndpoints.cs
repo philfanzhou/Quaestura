@@ -46,15 +46,7 @@ public static class KnowledgeEndpoints
         {
             var matches = await service.GetLikeAsync(name);
             var dtos = matches.Select(MapToResponse).ToList();
-            return Results.Ok(new
-            {
-                success = true,
-                data = dtos,
-                total = dtos.Count,
-                page = 1,
-                size = dtos.Count,
-                totalPages = 1,
-            });
+            return PagedResponse.Ok(dtos, dtos.Count, 1, dtos.Count, 1);
         }
 
         // Paginate by (grade, subject)
@@ -62,15 +54,7 @@ public static class KnowledgeEndpoints
         {
             var (items, totalPages, totalCount) = await service.GetByGradeAndSubjectAsync(
                 grade.Value, subject.Value, page, size);
-            return Results.Ok(new
-            {
-                success = true,
-                data = items.Select(MapToResponse).ToList(),
-                total = totalCount,
-                page,
-                size,
-                totalPages,
-            });
+            return PagedResponse.Ok(items.Select(MapToResponse).ToList(), totalCount, page, size, totalPages);
         }
 
         // Query children by parentId (not paginated)
@@ -79,28 +63,12 @@ public static class KnowledgeEndpoints
             if (!string.IsNullOrEmpty(parentId) && !Guid.TryParse(parentId, out _))
                 throw new ValidationException([new ValidationFailure("parentId", "parentId must be a valid UUID")]);
             var children = await service.GetChildrenAsync(string.IsNullOrEmpty(parentId) ? null : parentId);
-            return Results.Ok(new
-            {
-                success = true,
-                data = children.Select(MapToResponse).ToList(),
-                total = children.Count,
-                page = 1,
-                size = children.Count,
-                totalPages = 1,
-            });
+            return PagedResponse.Ok(children.Select(MapToResponse).ToList(), children.Count, 1, children.Count, 1);
         }
 
         // Paginate everything
         var (allItems, allTotalPages, allTotalCount) = await service.GetAllAsync(page, size);
-        return Results.Ok(new
-        {
-            success = true,
-            data = allItems.Select(MapToResponse).ToList(),
-            total = allTotalCount,
-            page,
-            size,
-            totalPages = allTotalPages,
-        });
+        return PagedResponse.Ok(allItems.Select(MapToResponse).ToList(), allTotalCount, page, size, allTotalPages);
     }
 
     private static async Task<IResult> GetKnowledge(Guid id, IKnowledgeService service)

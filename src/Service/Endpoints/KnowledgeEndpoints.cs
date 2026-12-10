@@ -208,12 +208,12 @@ public static class KnowledgeEndpoints
             Name = entity.Name,
             Description = entity.Description,
             CreatedBy = entity.CreatedBy,
-            CreatedAt = entity.CreatedAt.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffZ"),
+            CreatedAt = ResponseTimestamp.Format(entity.CreatedAt),
             IsReferenced = entity.IsReferenced,
             Subject = entity.Subject ?? 0,
             Grade = entity.Grade ?? 0,
             UpdatedBy = entity.UpdatedBy,
-            UpdatedAt = entity.UpdatedAt?.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffZ"),
+            UpdatedAt = ResponseTimestamp.Format(entity.UpdatedAt),
         };
     }
 }

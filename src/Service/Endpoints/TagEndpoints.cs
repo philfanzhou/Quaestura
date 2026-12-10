@@ -176,7 +176,7 @@ public static class TagEndpoints
             Color = entity.Color,
             Description = entity.Description,
             CreatedBy = entity.CreatedBy,
-            CreatedAt = entity.CreatedAt.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffZ"),
+            CreatedAt = ResponseTimestamp.Format(entity.CreatedAt),
             UsageCount = entity.UsageCount,
         };
     }

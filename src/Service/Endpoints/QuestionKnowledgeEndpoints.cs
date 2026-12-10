@@ -35,8 +35,7 @@ public static class QuestionKnowledgeEndpoints
         if (!validation.IsValid)
             throw new ValidationException(validation.Errors);
 
-        if (!Guid.TryParse(request.KnowledgeId, out var knowledgeId))
-            throw new ValidationException("KnowledgeId is not a valid UUID");
+        var knowledgeId = GuidParameter.Parse(request.KnowledgeId, "KnowledgeId");
 
         var bindings = new List<(Guid knowledgeId, double weight)> { (knowledgeId, 1.0) };
 
@@ -63,8 +62,7 @@ public static class QuestionKnowledgeEndpoints
         // Query by questionId: return the association list
         if (!string.IsNullOrWhiteSpace(questionId))
         {
-            if (!Guid.TryParse(questionId, out var qId))
-                throw new ValidationException("questionId is not a valid UUID");
+            var qId = GuidParameter.Parse(questionId, "questionId");
 
             var relations = await service.GetByQuestionAsync(qId);
             var dtos = relations.Select(r => new QuestionKnowledgeResponse
@@ -81,8 +79,7 @@ public static class QuestionKnowledgeEndpoints
         }
 
         // Query by knowledgeId: return the question list (paginated)
-        if (!Guid.TryParse(knowledgeId, out var kId))
-            throw new ValidationException("knowledgeId is not a valid UUID");
+        var kId = GuidParameter.Parse(knowledgeId, "knowledgeId");
 
         var (questionIds, totalCount) = await service.GetQuestionIdsByKnowledgePointAsync(kId, page, size);
         return await RelatedQuestionPage.CreateAsync(questionIds, totalCount, page, size,
@@ -95,8 +92,7 @@ public static class QuestionKnowledgeEndpoints
     {
         if (string.IsNullOrWhiteSpace(questionId))
             throw new ValidationException("questionId is required");
-        if (!Guid.TryParse(questionId, out var qId))
-            throw new ValidationException("questionId is not a valid UUID");
+        var qId = GuidParameter.Parse(questionId, "questionId");
 
         var success = await service.RemoveAllBindingsAsync(qId);
         if (!success)

@@ -52,14 +52,8 @@ public static class QuestionTagEndpoints
                 throw new EntityNotFoundException("Tag", tId.ToString());
         }
 
-        int totalSuccess = 0;
-        foreach (var qIdStr in request.QuestionIds)
-        {
-            if (!Guid.TryParse(qIdStr, out var qId))
-                throw new ValidationException($"Question id '{qIdStr}' is not a valid UUID");
-            var result = await service.TagAsync(qId, tagGuids);
-            totalSuccess += result;
-        }
+        var totalSuccess = await BatchQuestionIds.ApplyAsync(
+            request.QuestionIds, qId => service.TagAsync(qId, tagGuids));
 
         return Results.Ok(new { success = true, data = new { taggedCount = totalSuccess } });
     }

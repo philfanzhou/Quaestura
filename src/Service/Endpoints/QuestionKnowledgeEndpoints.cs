@@ -40,16 +40,9 @@ public static class QuestionKnowledgeEndpoints
 
         var bindings = new List<(Guid knowledgeId, double weight)> { (knowledgeId, 1.0) };
 
-        int totalSuccess = 0;
-        foreach (var qIdStr in request.QuestionIds)
-        {
-            if (!Guid.TryParse(qIdStr, out var qId))
-            {
-                throw new ValidationException($"Question id '{qIdStr}' is not a valid UUID");
-            }
-            var result = await service.BindKnowledgePointsAsync(qId, bindings, request.Subject, request.Grade);
-            totalSuccess += result;
-        }
+        var totalSuccess = await BatchQuestionIds.ApplyAsync(
+            request.QuestionIds,
+            qId => service.BindKnowledgePointsAsync(qId, bindings, request.Subject, request.Grade));
 
         return Results.Ok(new { success = true, data = new { taggedCount = totalSuccess } });
     }

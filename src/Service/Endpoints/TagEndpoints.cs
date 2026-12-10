@@ -41,15 +41,7 @@ public static class TagEndpoints
         var (items, totalPages, totalCount) = await service.ListAsync(
             page, size, name, sortBy);
 
-        return Results.Ok(new
-        {
-            success = true,
-            data = items.Select(MapToResponse).ToList(),
-            total = totalCount,
-            page,
-            size,
-            totalPages,
-        });
+        return PagedResponse.Ok(items.Select(MapToResponse).ToList(), totalCount, page, size, totalPages);
     }
 
     private static async Task<IResult> GetTag(Guid id, ITagService service)

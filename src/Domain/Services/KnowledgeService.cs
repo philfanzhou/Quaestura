@@ -133,8 +133,8 @@ public class KnowledgeService : IKnowledgeService
     private static async Task<(List<Knowledge> items, int totalPages, int totalCount)> ReadPageAsync(
         IQueryable<Knowledge> query, int page, int size)
     {
-        if (page < 1) page = 1;
-        if (size < 1) size = 10;
+        page = Paging.NormalizePage(page);
+        size = Paging.NormalizeSize(size);
 
         var totalCount = await query.CountAsync();
         var totalPages = (int)Math.Ceiling(totalCount / (double)size);

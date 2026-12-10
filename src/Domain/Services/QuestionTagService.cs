@@ -98,8 +98,8 @@ public class QuestionTagService : IQuestionTagService
 
     public async Task<(List<Guid> questionIds, int totalCount)> GetQuestionIdsByTagAsync(Guid tagId, int page, int size)
     {
-        if (page < 1) page = 1;
-        if (size < 1) size = 10;
+        page = Paging.NormalizePage(page);
+        size = Paging.NormalizeSize(size);
 
         var query = _dbContext.QuestionTags
             .Where(qt => qt.TagId == tagId)

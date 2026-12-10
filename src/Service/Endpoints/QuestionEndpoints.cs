@@ -54,9 +54,7 @@ public static class QuestionEndpoints
         Guid? filterTagId = null;
         if (!string.IsNullOrWhiteSpace(tagId))
         {
-            if (!Guid.TryParse(tagId, out var parsedTagId))
-                throw new ValidationException("tagId is not a valid UUID");
-            filterTagId = parsedTagId;
+            filterTagId = GuidParameter.Parse(tagId, "tagId");
         }
 
         var (items, totalPages, totalCount) = await search.SearchAsync(

@@ -74,8 +74,7 @@ public static class QuestionTagEndpoints
         // Query by questionId: return associations + tag details
         if (!string.IsNullOrWhiteSpace(questionId))
         {
-            if (!Guid.TryParse(questionId, out var qId))
-                throw new ValidationException("questionId is not a valid UUID");
+            var qId = GuidParameter.Parse(questionId, "questionId");
 
             var relations = await service.GetByQuestionAsync(qId);
             var dtos = relations.Select(r => new QuestionTagResponse
@@ -92,8 +91,7 @@ public static class QuestionTagEndpoints
         }
 
         // Query by tagId: return the question list (paginated)
-        if (!Guid.TryParse(tagId, out var tId))
-            throw new ValidationException("tagId is not a valid UUID");
+        var tId = GuidParameter.Parse(tagId, "tagId");
 
         var (questionIds, totalCount) = await service.GetQuestionIdsByTagAsync(tId, page, size);
         return await RelatedQuestionPage.CreateAsync(questionIds, totalCount, page, size,
@@ -107,14 +105,12 @@ public static class QuestionTagEndpoints
     {
         if (string.IsNullOrWhiteSpace(questionId))
             throw new ValidationException("questionId is required");
-        if (!Guid.TryParse(questionId, out var qId))
-            throw new ValidationException("questionId is not a valid UUID");
+        var qId = GuidParameter.Parse(questionId, "questionId");
 
         int removed;
         if (!string.IsNullOrWhiteSpace(tagId))
         {
-            if (!Guid.TryParse(tagId, out var tId))
-                throw new ValidationException("tagId is not a valid UUID");
+            var tId = GuidParameter.Parse(tagId, "tagId");
             removed = await service.UntagAsync(qId, new List<Guid> { tId });
             return Results.Ok(new { success = true, data = new { questionId, tagId, removed = true, count = removed } });
         }

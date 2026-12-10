@@ -13,9 +13,8 @@ public sealed class QuestionSearch(QuaesturaDbContext db)
         string? keyword, int? level, int? type, int subject, int grade, int page, int size, Guid? tagId = null)
     {
         if (InvalidQuestionClassification.Check(subject, grade) is { } error) throw error;
-        if (page < 1) page = 1;
-        if (size < 1) size = 10;
-        if (size > 100) size = 100;
+        page = Paging.NormalizePage(page);
+        size = Paging.NormalizeCappedSize(size);
 
         var questions = db.Questions.Where(q => q.Subject == subject && q.Grade == grade);
         if (tagId.HasValue)

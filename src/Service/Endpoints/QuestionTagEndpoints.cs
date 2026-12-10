@@ -91,7 +91,7 @@ public static class QuestionTagEndpoints
                 TagId = r.TagId.ToString(),
                 TagName = r.Tag?.Name,
                 TagColor = r.Tag?.Color,
-                CreatedAt = r.CreatedAt.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffZ"),
+                CreatedAt = ResponseTimestamp.Format(r.CreatedAt),
             }).ToList();
 
             return Results.Ok(new { success = true, data = dtos });

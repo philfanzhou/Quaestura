@@ -20,6 +20,12 @@ public static class KnowledgeChangeEndpoints
     public const string ReviewPolicy = "KnowledgeReview";
     private const int PageSize = 20;
 
+    /// <summary>The proposed name length the endpoint accepts.</summary>
+    private const int MaxNameLength = 255;
+
+    /// <summary>The rejection reason length the endpoint accepts.</summary>
+    private const int MaxRejectionReasonLength = 1000;
+
     public static void MapKnowledgeChangeEndpoints(this WebApplication app)
     {
         app.MapPost("/admin/knowledges/{id:guid}/change-requests", Submit);
@@ -43,8 +49,8 @@ public static class KnowledgeChangeEndpoints
             {
                 case "name" when name == null && field.Value.ValueKind == JsonValueKind.String:
                     name = field.Value.GetString()!.Trim();
-                    if (name.Length is 0 or > 255)
-                        throw Invalid("name", "Name must contain 1 to 255 characters.");
+                    if (name.Length is 0 or > MaxNameLength)
+                        throw Invalid("name", $"Name must contain 1 to {MaxNameLength} characters.");
                     break;
                 case "description" when !hasDescription && field.Value.ValueKind is JsonValueKind.Null or JsonValueKind.String:
                     hasDescription = true;
@@ -114,8 +120,8 @@ public static class KnowledgeChangeEndpoints
     private static Task<IResult> Reject(Guid id, Rejection body, ClaimsPrincipal user, KnowledgeChanges service)
     {
         var reason = body.Reason?.Trim();
-        if (string.IsNullOrEmpty(reason) || reason.Length > 1000)
-            throw Invalid("reason", "Provide a rejection reason of up to 1000 characters.");
+        if (string.IsNullOrEmpty(reason) || reason.Length > MaxRejectionReasonLength)
+            throw Invalid("reason", $"Provide a rejection reason of up to {MaxRejectionReasonLength} characters.");
         return Decide(id, false, reason, user, service);
     }
 

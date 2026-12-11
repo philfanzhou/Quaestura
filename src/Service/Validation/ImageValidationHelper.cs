@@ -15,7 +15,11 @@ namespace Quaestura.Service.Validation;
 /// </summary>
 public static class ImageValidationHelper
 {
-    private const int MaxFileSizeBytes = 10 * 1024 * 1024;
+    /// <summary>The byte count of one megabyte, used for the size limit and its message.</summary>
+    private const int BytesPerMegabyte = 1024;
+
+    /// <summary>The largest accepted image size, in bytes.</summary>
+    private const int MaxFileSizeBytes = 10 * BytesPerMegabyte * BytesPerMegabyte;
 
     private static readonly Dictionary<byte[], string> ImageMagicNumbers = new()
     {
@@ -40,7 +44,7 @@ public static class ImageValidationHelper
         if (file.Length > MaxFileSizeBytes)
         {
             throw new InvalidOperationException(
-                $"Image size exceeds {MaxFileSizeBytes / 1024 / 1024}MB");
+                $"Image size exceeds {MaxFileSizeBytes / BytesPerMegabyte / BytesPerMegabyte}MB");
         }
 
         using var ms = new MemoryStream();

@@ -63,16 +63,22 @@ public class BatchTagKnowledgeRequestValidator : AbstractValidator<BatchTagKnowl
 
 public class CreateTagRequestValidator : AbstractValidator<CreateTagRequest>
 {
+    /// <summary>The tag name length the validator accepts.</summary>
+    private const int MaxNameLength = 100;
+
+    /// <summary>The number of hex digits a color value carries (the <c>#RRGGBB</c> form).</summary>
+    private const int HexColorLength = 6;
+
     public CreateTagRequestValidator()
     {
         RuleFor(x => x.Name)
             .NotEmpty().WithMessage("Name is required")
-            .MaximumLength(100).WithMessage("Name must not exceed 100 characters");
+            .MaximumLength(MaxNameLength).WithMessage($"Name must not exceed {MaxNameLength} characters");
 
         When(x => !string.IsNullOrEmpty(x.Color), () =>
         {
             RuleFor(x => x.Color!)
-                .Matches("^#[0-9A-Fa-f]{6}$")
+                .Matches($"^#[0-9A-Fa-f]{{{HexColorLength}}}$")
                 .WithMessage("Color must be a valid HEX color (e.g., #FF6B6B)");
         });
     }

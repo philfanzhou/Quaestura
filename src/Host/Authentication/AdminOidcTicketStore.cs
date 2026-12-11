@@ -36,8 +36,14 @@ public sealed class AdminOidcTicketStore(TimeProvider? timeProvider = null, int?
 {
     private static readonly TimeSpan SweepInterval = TimeSpan.FromMinutes(5);
 
+    /// <summary>The capacity applied when the caller supplies none.</summary>
+    private const int DefaultCapacity = 10_000;
+
+    /// <summary>The byte length of a session key: a 256-bit random value.</summary>
+    private const int KeyByteLength = 32;
+
     private readonly TimeProvider _time = timeProvider ?? TimeProvider.System;
-    private readonly int _capacity = capacity ?? 10_000;
+    private readonly int _capacity = capacity ?? DefaultCapacity;
     private readonly object _gate = new();
     private readonly LinkedList<string> _order = new(); // most-recently-used first
     private readonly Dictionary<string, (LinkedListNode<string> Node, AuthenticationTicket Ticket)> _tickets = new();
@@ -186,7 +192,7 @@ public sealed class AdminOidcTicketStore(TimeProvider? timeProvider = null, int?
 
     private static string NewKey()
     {
-        Span<byte> bytes = stackalloc byte[32];
+        Span<byte> bytes = stackalloc byte[KeyByteLength];
         System.Security.Cryptography.RandomNumberGenerator.Fill(bytes);
         return Microsoft.AspNetCore.WebUtilities.WebEncoders.Base64UrlEncode(bytes);
     }

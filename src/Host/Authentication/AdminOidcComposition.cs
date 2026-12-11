@@ -38,6 +38,24 @@ public static class AdminOidcComposition
     public const string Prefix = AdminOidcConstants.Prefix;
     public const string SectionName = AdminOidcSettings.SectionName;
 
+    /// <summary>The authority backchannel client's own request timeout, in seconds.</summary>
+    private const int BackchannelClientTimeoutSeconds = 30;
+
+    /// <summary>The OpenID Connect handler's backchannel timeout, in seconds.</summary>
+    private const int BackchannelTimeoutSeconds = 30;
+
+    /// <summary>The token lifetime tolerance applied to the validated tokens, in seconds.</summary>
+    private const int TokenClockSkewSeconds = 30;
+
+    /// <summary>The defensive bound of the session cookie's lifetime, in minutes.</summary>
+    private const int SessionExpireMinutes = 30;
+
+    /// <summary>The remote authentication (authorization code exchange) timeout, in minutes.</summary>
+    private const int RemoteAuthenticationTimeoutMinutes = 5;
+
+    /// <summary>The nonce cookie's lifetime, in minutes.</summary>
+    private const int NonceLifetimeMinutes = 5;
+
     public static IServiceCollection AddQuaesturaHostedLogin(
         this IServiceCollection services, IConfiguration configuration)
     {
@@ -119,7 +137,7 @@ public static class AdminOidcComposition
         // the fixed provider-unavailable outcome instead of a 5xx.
         services.AddTransient<OidcBackchannelHandler>();
         services.AddHttpClient(AdminOidcConstants.HttpClientName)
-            .ConfigureHttpClient(client => client.Timeout = TimeSpan.FromSeconds(30))
+            .ConfigureHttpClient(client => client.Timeout = TimeSpan.FromSeconds(BackchannelClientTimeoutSeconds))
             .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
             {
                 AllowAutoRedirect = false,
@@ -152,7 +170,7 @@ public static class AdminOidcComposition
                 // bound. Sessions never slide: an expired session answers the fixed
                 // re-authentication result, never a silent refresh.
                 options.LoginPath = AdminOidcConstants.Prefix + "/start";
-                options.ExpireTimeSpan = TimeSpan.FromMinutes(30);
+                options.ExpireTimeSpan = TimeSpan.FromMinutes(SessionExpireMinutes);
                 options.SlidingExpiration = false;
             })
             .AddOpenIdConnect(AdminOidcConstants.OidcScheme, options =>
@@ -168,7 +186,7 @@ public static class AdminOidcComposition
                 options.SaveTokens = true;
                 options.MapInboundClaims = false;
                 options.SignInScheme = AdminOidcConstants.SessionScheme;
-                options.BackchannelTimeout = TimeSpan.FromSeconds(30);
+                options.BackchannelTimeout = TimeSpan.FromSeconds(BackchannelTimeoutSeconds);
                 // The authorization parameters travel in the redirect itself; the authority's
                 // discovery entry for PAR must never be taken.
                 options.PushedAuthorizationBehavior = PushedAuthorizationBehavior.Disable;
@@ -179,11 +197,11 @@ public static class AdminOidcComposition
                 // replaced slice's handshake window (the framework default is fifteen minutes).
                 options.NonceCookie.SameSite = SameSiteMode.Lax;
                 options.CorrelationCookie.SameSite = SameSiteMode.Lax;
-                options.RemoteAuthenticationTimeout = TimeSpan.FromMinutes(5);
-                options.ProtocolValidator.NonceLifetime = TimeSpan.FromMinutes(5);
+                options.RemoteAuthenticationTimeout = TimeSpan.FromMinutes(RemoteAuthenticationTimeoutMinutes);
+                options.ProtocolValidator.NonceLifetime = TimeSpan.FromMinutes(NonceLifetimeMinutes);
                 // The documented 30-second lifetime tolerance of the replaced integration,
                 // matching the Bearer trust snapshot.
-                options.TokenValidationParameters.ClockSkew = TimeSpan.FromSeconds(30);
+                options.TokenValidationParameters.ClockSkew = TimeSpan.FromSeconds(TokenClockSkewSeconds);
                 options.TokenValidationParameters.NameClaimType = "name";
                 options.TokenValidationParameters.RoleClaimType = "role";
 

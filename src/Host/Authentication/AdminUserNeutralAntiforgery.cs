@@ -19,65 +19,53 @@ namespace Quaestura.Host.Authentication;
 /// </summary>
 public sealed class AdminUserNeutralAntiforgery(IAntiforgery framework) : IAntiforgery
 {
-    public AntiforgeryTokenSet GetAndStoreTokens(HttpContext context) =>
-        AsAnonymous(context, () => framework.GetAndStoreTokens(context));
+    public AntiforgeryTokenSet GetAndStoreTokens(HttpContext context)
+    {
+        using var scope = new AnonymousPrincipalScope(context);
+        return framework.GetAndStoreTokens(context);
+    }
 
-    public AntiforgeryTokenSet GetTokens(HttpContext context) =>
-        AsAnonymous(context, () => framework.GetTokens(context));
+    public AntiforgeryTokenSet GetTokens(HttpContext context)
+    {
+        using var scope = new AnonymousPrincipalScope(context);
+        return framework.GetTokens(context);
+    }
 
     public async Task<bool> IsRequestValidAsync(HttpContext context)
     {
-        var user = context.User;
-        context.User = new ClaimsPrincipal(new ClaimsIdentity());
-        try
-        {
-            return await framework.IsRequestValidAsync(context);
-        }
-        finally
-        {
-            context.User = user;
-        }
+        using var scope = new AnonymousPrincipalScope(context);
+        return await framework.IsRequestValidAsync(context);
     }
 
     public async Task ValidateRequestAsync(HttpContext context)
     {
-        var user = context.User;
-        context.User = new ClaimsPrincipal(new ClaimsIdentity());
-        try
-        {
-            await framework.ValidateRequestAsync(context);
-        }
-        finally
-        {
-            context.User = user;
-        }
+        using var scope = new AnonymousPrincipalScope(context);
+        await framework.ValidateRequestAsync(context);
     }
 
     public void SetCookieTokenAndHeader(HttpContext context)
     {
-        var user = context.User;
-        context.User = new ClaimsPrincipal(new ClaimsIdentity());
-        try
-        {
-            framework.SetCookieTokenAndHeader(context);
-        }
-        finally
-        {
-            context.User = user;
-        }
+        using var scope = new AnonymousPrincipalScope(context);
+        framework.SetCookieTokenAndHeader(context);
     }
 
-    private static T AsAnonymous<T>(HttpContext context, Func<T> call)
+    /// <summary>
+    /// Evaluates one framework call against an anonymous principal and restores the
+    /// request's own principal afterwards. Every method of this boundary wraps its call in
+    /// the same scope, so the user-neutral evaluation is stated once.
+    /// </summary>
+    private sealed class AnonymousPrincipalScope : IDisposable
     {
-        var user = context.User;
-        context.User = new ClaimsPrincipal(new ClaimsIdentity());
-        try
+        private readonly HttpContext _context;
+        private readonly ClaimsPrincipal _original;
+
+        internal AnonymousPrincipalScope(HttpContext context)
         {
-            return call();
+            _context = context;
+            _original = context.User;
+            context.User = new ClaimsPrincipal(new ClaimsIdentity());
         }
-        finally
-        {
-            context.User = user;
-        }
+
+        public void Dispose() => _context.User = _original;
     }
 }

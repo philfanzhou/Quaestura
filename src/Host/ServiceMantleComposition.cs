@@ -106,20 +106,12 @@ public static class ServiceMantleComposition
                 StatusCodes.Status404NotFound,
                 "quaestura.entity_not_found",
                 "The requested resource was not found.",
-                new Dictionary<string, Func<EntityNotFoundException, object?>>
-                {
-                    [QuaesturaProblemDetailsExtensions.ErrorCodeFieldName] =
-                        exception => exception.ErrorCode,
-                })
+                ErrorCodeProjection<EntityNotFoundException>())
             .AddExceptionMapping<BusinessPreconditionException>(
                 StatusCodes.Status422UnprocessableEntity,
                 "quaestura.business_precondition_failed",
                 "The business precondition for this operation was not met.",
-                new Dictionary<string, Func<BusinessPreconditionException, object?>>
-                {
-                    [QuaesturaProblemDetailsExtensions.ErrorCodeFieldName] =
-                        exception => exception.ErrorCode,
-                })
+                ErrorCodeProjection<BusinessPreconditionException>())
             .AddExceptionMapping<EmptyQuestionEdit>(
                 StatusCodes.Status422UnprocessableEntity,
                 "quaestura.question_would_be_empty",
@@ -141,11 +133,7 @@ public static class ServiceMantleComposition
                 StatusCodes.Status403Forbidden,
                 "quaestura.forbidden",
                 "You are not allowed to perform this operation.",
-                new Dictionary<string, Func<ForbiddenException, object?>>
-                {
-                    [QuaesturaProblemDetailsExtensions.ErrorCodeFieldName] =
-                        exception => exception.ErrorCode,
-                })
+                ErrorCodeProjection<ForbiddenException>())
             .AddExceptionMapping<InvalidQuestionPresentation>(
                 StatusCodes.Status400BadRequest,
                 "quaestura.validation_failed",
@@ -189,31 +177,19 @@ public static class ServiceMantleComposition
                     "The operation conflicts with the current state.",
                     condition: exception =>
                         exception.StatusCode == HttpStatusCode.Conflict,
-                    extensionFields: new Dictionary<string, Func<DomainException, object?>>
-                    {
-                        [QuaesturaProblemDetailsExtensions.ErrorCodeFieldName] =
-                            exception => exception.ErrorCode,
-                    }),
+                    extensionFields: ErrorCodeProjection<DomainException>()),
                 new ExceptionMappingCandidate<DomainException>(
                     StatusCodes.Status500InternalServerError,
                     "quaestura.domain_error",
                     "The operation failed.",
                     condition: exception =>
                         exception.StatusCode == HttpStatusCode.InternalServerError,
-                    extensionFields: new Dictionary<string, Func<DomainException, object?>>
-                    {
-                        [QuaesturaProblemDetailsExtensions.ErrorCodeFieldName] =
-                            exception => exception.ErrorCode,
-                    }),
+                    extensionFields: ErrorCodeProjection<DomainException>()),
                 new ExceptionMappingCandidate<DomainException>(
                     StatusCodes.Status500InternalServerError,
                     "quaestura.unexpected_domain_status",
                     "The operation failed.",
-                    extensionFields: new Dictionary<string, Func<DomainException, object?>>
-                    {
-                        [QuaesturaProblemDetailsExtensions.ErrorCodeFieldName] =
-                            exception => exception.ErrorCode,
-                    }),
+                    extensionFields: ErrorCodeProjection<DomainException>()),
             ])
             // InvalidOperationException is the image-validation signal (fixed developer-declared
             // messages from ImageValidationHelper) and otherwise an unexpected failure: the
@@ -268,6 +244,19 @@ public static class ServiceMantleComposition
 
         AdminOidcComposition.ConfigureTelemetry(services);
         return services;
+    }
+
+    /// <summary>
+    /// The single extension-field dictionary of the exception mappings that project only the
+    /// exception's own instance-level error code through the whitelisted field.
+    /// </summary>
+    private static Dictionary<string, Func<TException, object?>> ErrorCodeProjection<TException>()
+        where TException : DomainException
+    {
+        return new Dictionary<string, Func<TException, object?>>
+        {
+            [QuaesturaProblemDetailsExtensions.ErrorCodeFieldName] = exception => exception.ErrorCode,
+        };
     }
 
     /// <summary>

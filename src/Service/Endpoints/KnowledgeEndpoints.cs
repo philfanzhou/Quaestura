@@ -92,19 +92,17 @@ public static class KnowledgeEndpoints
         if (!validation.IsValid)
             throw new ValidationException(validation.Errors);
 
+        var (knowledgeId, isCreate) = GuidParameter.ResolveUpsertId(request.Id);
+
         var knowledge = new Knowledge
         {
-            Id = string.IsNullOrWhiteSpace(request.Id) || !Guid.TryParse(request.Id, out var parsedId)
-                ? Guid.NewGuid()
-                : parsedId,
+            Id = knowledgeId,
             Name = request.Name,
             Description = request.Description,
             ParentId = string.IsNullOrWhiteSpace(request.ParentId) ? null : Guid.Parse(request.ParentId),
             Subject = request.Subject,
             Grade = request.Grade,
         };
-
-        bool isCreate = string.IsNullOrWhiteSpace(request.Id);
 
         if (isCreate)
         {

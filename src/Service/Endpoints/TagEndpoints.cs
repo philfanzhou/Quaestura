@@ -75,17 +75,15 @@ public static class TagEndpoints
         if (!validation.IsValid)
             throw new ValidationException(validation.Errors);
 
+        var (tagId, isCreate) = GuidParameter.ResolveUpsertId(request.Id);
+
         var tag = new Tag
         {
-            Id = string.IsNullOrWhiteSpace(request.Id) || !Guid.TryParse(request.Id, out var parsedId)
-                ? Guid.NewGuid()
-                : parsedId,
+            Id = tagId,
             Name = request.Name.Trim(),
             Color = request.Color,
             Description = request.Description,
         };
-
-        bool isCreate = string.IsNullOrWhiteSpace(request.Id);
 
         if (isCreate)
         {

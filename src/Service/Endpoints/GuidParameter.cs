@@ -22,4 +22,17 @@ internal static class GuidParameter
 
         return parsed;
     }
+
+    /// <summary>
+    /// Resolves the id of an upsert request: the UUID the request carries, or a fresh one when
+    /// it carries none. <c>isCreate</c> reports whether the request asked for a new entity; a
+    /// request that carries an id it cannot parse still updates, exactly as before.
+    /// </summary>
+    internal static (Guid Id, bool IsCreate) ResolveUpsertId(string? value)
+    {
+        var id = string.IsNullOrWhiteSpace(value) || !Guid.TryParse(value, out var parsed)
+            ? Guid.NewGuid()
+            : parsed;
+        return (id, string.IsNullOrWhiteSpace(value));
+    }
 }

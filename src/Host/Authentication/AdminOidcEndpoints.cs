@@ -25,13 +25,16 @@ namespace Quaestura.Host.Authentication;
 /// </summary>
 public static class AdminOidcEndpoints
 {
+    /// <summary>The number of logout gate stripes: a fixed stripe set keyed by session-key hash.</summary>
+    private const int LogoutGateCount = 64;
+
     /// <summary>
     /// A fixed stripe of gates keyed by session-key hash: one session always maps to one gate,
     /// so its revoke sequence is strictly serialized, while unrelated sessions spread across
     /// stripes. The bounded stripe count keeps the gate set from growing with every login.
     /// </summary>
     private static readonly SemaphoreSlim[] LogoutGates =
-        Enumerable.Range(0, 64).Select(_ => new SemaphoreSlim(1, 1)).ToArray();
+        Enumerable.Range(0, LogoutGateCount).Select(_ => new SemaphoreSlim(1, 1)).ToArray();
 
     /// <summary>
     /// Maps the hosted-login endpoints under the fixed prefix. The group's conventions apply to

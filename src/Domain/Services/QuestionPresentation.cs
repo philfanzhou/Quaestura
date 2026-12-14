@@ -8,13 +8,18 @@ public sealed class InvalidQuestionPresentation(string message) : Exception(mess
 
 public static class QuestionPresentation
 {
+    private const string PlainFormat = "plain";
+    private const string RichFormat = "rich";
+    private const string ImageMarkerStart = "[[image:";
+    private const string ImageMarkerEnd = "]]";
+
     public static void Validate(string? format, string? stem, string[]? options, string[]? sources, int pictureCount)
     {
-        if (format is not (null or "plain" or "rich"))
+        if (format is not (null or PlainFormat or RichFormat))
             throw new InvalidQuestionPresentation("contentFormat must be plain or rich.");
         if (sources?.Any(string.IsNullOrWhiteSpace) == true)
             throw new InvalidQuestionPresentation("Each source must have a name.");
-        if (format == "rich" && stem != null) ValidatePictures(stem, pictureCount);
+        if (format == RichFormat && stem != null) ValidatePictures(stem, pictureCount);
         foreach (var option in options ?? [])
         {
             if (string.IsNullOrWhiteSpace(option))
@@ -25,16 +30,15 @@ public static class QuestionPresentation
 
     private static void ValidatePictures(string text, int count)
     {
-        const string marker = "[[image:";
         var offset = 0;
-        while ((offset = text.IndexOf(marker, offset, StringComparison.Ordinal)) >= 0)
+        while ((offset = text.IndexOf(ImageMarkerStart, offset, StringComparison.Ordinal)) >= 0)
         {
-            var start = offset + marker.Length;
-            var end = text.IndexOf("]]", start, StringComparison.Ordinal);
+            var start = offset + ImageMarkerStart.Length;
+            var end = text.IndexOf(ImageMarkerEnd, start, StringComparison.Ordinal);
             if (end < 0 || !int.TryParse(text.AsSpan(start, end - start), NumberStyles.None,
                     CultureInfo.InvariantCulture, out var number) || number < 1 || number > count)
                 throw new InvalidQuestionPresentation("An image reference must identify a picture in this question.");
-            offset = end + 2;
+            offset = end + ImageMarkerEnd.Length;
         }
     }
 }

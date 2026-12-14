@@ -35,6 +35,31 @@ internal static class AdminOidcResponses
     internal const string RequiresReauthenticationLanding = "requires_reauthentication";
     internal const string LogoutFailedLanding = "logout_failed";
 
+    private const string AccessDeniedDataKey = "error";
+    private const string AccessDeniedWireReason = "access_denied";
+    private const string SignInFailedCode = "signin_failed";
+    private const string AdminDeniedCode = "admin_denied";
+    private const string SignInFailedApplicationCode = "QUAESTURA_OIDC_SIGNIN_FAILED";
+    private const string AdminDeniedApplicationCode = "QUAESTURA_ADMIN_DENIED";
+    private const string SignInFailedTitle = "Hosted sign-in could not complete.";
+    private const string AdminDeniedTitle = "Administrator access denied.";
+    private const string ErrorCodeField = "errorCode";
+    private const string CorrelationIdField = "correlationId";
+    private const string ErrorCodePrefix = "quaestura.oidc.";
+    private const string NoStore = "no-store";
+    private const string NoCache = "no-cache";
+    private const string ContentTypeOptionsHeader = "X-Content-Type-Options";
+    private const string FrameOptionsHeader = "X-Frame-Options";
+    private const string ReferrerPolicyHeader = "Referrer-Policy";
+    private const string NoSniff = "nosniff";
+    private const string FrameDeny = "DENY";
+    private const string NoReferrer = "no-referrer";
+    private const string CallbackContentSecurityPolicy =
+        "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
+    private const int BadRequestStatus = 400;
+    private const int ForbiddenStatus = 403;
+    private const int ServiceUnavailableStatus = 503;
+
     /// <summary>
     /// The bounded landing vocabulary of one sign-in failure. The decision input is the closed
     /// failure set of the framework handler: the admission gate's denial, the user's
@@ -57,7 +82,7 @@ internal static class AdminOidcResponses
         foreach (var exception in ExceptionChain(failure))
         {
             if (exception is OpenIdConnectProtocolException protocol
-                && string.Equals(protocol.Data["error"] as string, "access_denied", StringComparison.Ordinal))
+                && string.Equals(protocol.Data[AccessDeniedDataKey] as string, AccessDeniedWireReason, StringComparison.Ordinal))
             {
                 // The user's cancellation keeps the SPA's existing cancelled outcome.
                 return CancelledLanding;
@@ -101,7 +126,7 @@ internal static class AdminOidcResponses
     /// </summary>
     internal static string LandingForWireReason(string? wireReason) => wireReason switch
     {
-        "access_denied" or "user_canceled" => CancelledLanding,
+        AccessDeniedWireReason or "user_canceled" => CancelledLanding,
         "pre_sign_in_denied" => DeniedLanding,
         "authority_unreachable" => ProviderUnavailableLanding,
         "requires_reauthentication" => RequiresReauthenticationLanding,
@@ -120,12 +145,12 @@ internal static class AdminOidcResponses
         if (TryWriteNavigationFailure(context, landing, cancellationToken)) return Task.CompletedTask;
         return landing switch
         {
-            DeniedLanding => WriteProblemAsync(context, 403, "admin_denied", "QUAESTURA_ADMIN_DENIED",
-                "Administrator access denied.", cancellationToken),
-            ProviderUnavailableLanding => WriteProblemAsync(context, 503, "signin_failed", "QUAESTURA_OIDC_SIGNIN_FAILED",
-                "Hosted sign-in could not complete.", cancellationToken),
-            _ => WriteProblemAsync(context, 400, "signin_failed", "QUAESTURA_OIDC_SIGNIN_FAILED",
-                "Hosted sign-in could not complete.", cancellationToken)
+            DeniedLanding => WriteProblemAsync(context, ForbiddenStatus, AdminDeniedCode, AdminDeniedApplicationCode,
+                AdminDeniedTitle, cancellationToken),
+            ProviderUnavailableLanding => WriteProblemAsync(context, ServiceUnavailableStatus, SignInFailedCode,
+                SignInFailedApplicationCode, SignInFailedTitle, cancellationToken),
+            _ => WriteProblemAsync(context, BadRequestStatus, SignInFailedCode, SignInFailedApplicationCode,
+                SignInFailedTitle, cancellationToken)
         };
     }
 
@@ -151,7 +176,7 @@ internal static class AdminOidcResponses
         if (context.Response.HasStarted || !IsHtmlNavigation(context)) return false;
         context.Response.ContentLength = null;
         context.Response.ContentType = null;
-        context.Response.Headers.CacheControl = "no-store";
+        context.Response.Headers.CacheControl = NoStore;
         context.Response.Redirect("/login?reason=" + reason);
         return true;
     }
@@ -161,13 +186,13 @@ internal static class AdminOidcResponses
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (context.Response.HasStarted) return Task.CompletedTask;
-        context.Response.Headers.CacheControl = "no-store";
+        context.Response.Headers.CacheControl = NoStore;
         context.TryGetServiceMantleCorrelationId(out var correlationId);
         return Results.Problem(statusCode: status, title: title, extensions: new Dictionary<string, object?>
         {
-            ["errorCode"] = "quaestura.oidc." + code,
+            [ErrorCodeField] = ErrorCodePrefix + code,
             [QuaesturaProblemDetailsExtensions.ErrorCodeFieldName] = applicationCode,
-            ["correlationId"] = correlationId
+            [CorrelationIdField] = correlationId
         }).ExecuteAsync(context);
     }
 
@@ -178,13 +203,12 @@ internal static class AdminOidcResponses
     /// </summary>
     internal static void ApplyCallbackSafetyHeaders(HttpResponse response)
     {
-        response.Headers.CacheControl = "no-store";
-        response.Headers.Pragma = "no-cache";
-        response.Headers["X-Content-Type-Options"] = "nosniff";
-        response.Headers["X-Frame-Options"] = "DENY";
-        response.Headers["Referrer-Policy"] = "no-referrer";
-        response.Headers.ContentSecurityPolicy =
-            "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
+        response.Headers.CacheControl = NoStore;
+        response.Headers.Pragma = NoCache;
+        response.Headers[ContentTypeOptionsHeader] = NoSniff;
+        response.Headers[FrameOptionsHeader] = FrameDeny;
+        response.Headers[ReferrerPolicyHeader] = NoReferrer;
+        response.Headers.ContentSecurityPolicy = CallbackContentSecurityPolicy;
     }
 
     /// <summary>
@@ -197,7 +221,7 @@ internal static class AdminOidcResponses
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (context.Response.HasStarted) return Task.CompletedTask;
-        context.Response.Headers.CacheControl = "no-store";
+        context.Response.Headers.CacheControl = NoStore;
         if (!session.Succeeded || session.Principal is null)
         {
             return context.Response.WriteAsJsonAsync(new

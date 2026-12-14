@@ -89,10 +89,7 @@ public static class TagEndpoints
         {
             var (success, isDuplicate) = await service.AddAsync(tag, userId);
             if (isDuplicate)
-                throw new DomainException(
-                    "Tag with same name already exists",
-                    "QUAESTURA_TAG_DUPLICATE",
-                    System.Net.HttpStatusCode.Conflict);
+                throw DuplicateTagName();
             if (!success)
                 throw new DomainException(
                     "Create failed", "QUAESTURA_TAG_CREATE_FAILED",
@@ -112,10 +109,7 @@ public static class TagEndpoints
 
             var (success, isDuplicate) = await service.UpdateAsync(tag);
             if (isDuplicate)
-                throw new DomainException(
-                    "Tag with same name already exists",
-                    "QUAESTURA_TAG_DUPLICATE",
-                    System.Net.HttpStatusCode.Conflict);
+                throw DuplicateTagName();
             if (!success)
                 throw new EntityNotFoundException("Tag", request.Id!);
         }
@@ -156,6 +150,10 @@ public static class TagEndpoints
 
         return Results.Ok(new { success = true, data = new { id = id.ToString(), deleted = true } });
     }
+
+    /// <summary>The conflict returned when another tag already owns the requested name.</summary>
+    private static DomainException DuplicateTagName() =>
+        new("Tag with same name already exists", "QUAESTURA_TAG_DUPLICATE", System.Net.HttpStatusCode.Conflict);
 
     private static TagResponse MapToResponse(Tag entity)
     {

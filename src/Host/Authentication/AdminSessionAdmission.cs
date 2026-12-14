@@ -31,6 +31,13 @@ internal sealed class AdminSessionAdmission(
     AdminOidcSettings settings,
     TimeProvider clock)
 {
+    private const string AdminRole = "admin";
+    private const string AuthenticationType = "QuaesturaAdmin";
+    private const string IssuerClaim = "iss";
+    private const string NameClaim = "name";
+    private const string RoleClaim = "role";
+    private const string SubjectClaim = "sub";
+
     /// <summary>
     /// Admits one verified sign-in: re-verifies <paramref name="accessToken"/> against the
     /// authority's published keys with the confidential client's audience, correlates it with
@@ -65,7 +72,7 @@ internal sealed class AdminSessionAdmission(
                 ValidateLifetime = true,
                 RequireExpirationTime = true,
                 ClockSkew = TimeSpan.Zero,
-                RoleClaimType = "role"
+                RoleClaimType = RoleClaim
             };
             validation = await new JsonWebTokenHandler().ValidateTokenAsync(accessToken, parameters);
         }
@@ -80,14 +87,14 @@ internal sealed class AdminSessionAdmission(
         }
 
         var access = new ClaimsPrincipal(identity);
-        var subject = SingleNonempty(access, "sub");
-        var issuer = SingleNonempty(access, "iss");
+        var subject = SingleNonempty(access, SubjectClaim);
+        var issuer = SingleNonempty(access, IssuerClaim);
         var idSubject = SingleNonempty(idToken.Subject) ? idToken.Subject : null;
         var idIssuer = SingleNonempty(idToken.Issuer) ? idToken.Issuer : null;
         if (subject is null || issuer is null
             || subject != idSubject
             || issuer != idIssuer
-            || !access.IsInRole("admin"))
+            || !access.IsInRole(AdminRole))
         {
             return null;
         }
@@ -99,10 +106,10 @@ internal sealed class AdminSessionAdmission(
         }
 
         // Keep only the ID-token identity and the access-token roles, all already verified.
-        var claims = idToken.Claims.Where(claim => claim.Type is "iss" or "sub" or "name")
-            .Concat(access.FindAll("role"));
+        var claims = idToken.Claims.Where(claim => claim.Type is IssuerClaim or SubjectClaim or NameClaim)
+            .Concat(access.FindAll(RoleClaim));
         var principal = new ClaimsPrincipal(new ClaimsIdentity(
-            claims, "QuaesturaAdmin", nameType: "name", roleType: "role"));
+            claims, AuthenticationType, nameType: NameClaim, roleType: RoleClaim));
         return new AdmittedSession(principal, tokenExpiry);
     }
 

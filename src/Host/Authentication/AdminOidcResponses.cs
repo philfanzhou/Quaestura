@@ -54,7 +54,7 @@ internal static class AdminOidcResponses
             return DeniedLanding;
         }
 
-        for (var exception = failure; exception is not null; exception = exception.InnerException)
+        foreach (var exception in ExceptionChain(failure))
         {
             if (exception is OpenIdConnectProtocolException protocol
                 && string.Equals(protocol.Data["error"] as string, "access_denied", StringComparison.Ordinal))
@@ -75,7 +75,7 @@ internal static class AdminOidcResponses
     /// </summary>
     internal static bool IsAuthorityUnavailable(Exception failure)
     {
-        for (var exception = failure; exception is not null; exception = exception.InnerException)
+        foreach (var exception in ExceptionChain(failure))
         {
             if (exception is HttpRequestException or TimeoutException or IOException)
             {
@@ -84,6 +84,14 @@ internal static class AdminOidcResponses
         }
 
         return false;
+    }
+
+    private static IEnumerable<Exception> ExceptionChain(Exception failure)
+    {
+        for (var exception = failure; exception is not null; exception = exception.InnerException)
+        {
+            yield return exception;
+        }
     }
 
     /// <summary>

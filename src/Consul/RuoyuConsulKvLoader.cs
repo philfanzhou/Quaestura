@@ -7,6 +7,8 @@ namespace Quaestura.Consul;
 public sealed class RuoyuConsulKvLoader
 {
     private const string CommentPropertyName = "__comment";
+    private const string TokenHeaderName = "X-Consul-Token";
+    private const int RetryBackoffBaseMilliseconds = 250;
     private readonly RuoyuConsulOptions _options;
     private readonly HttpMessageHandler? _handler;
 
@@ -109,7 +111,7 @@ public sealed class RuoyuConsulKvLoader
             using var request = new HttpRequestMessage(HttpMethod.Get, requestUri);
             if (!string.IsNullOrWhiteSpace(_options.Token))
             {
-                request.Headers.Add("X-Consul-Token", _options.Token);
+                request.Headers.Add(TokenHeaderName, _options.Token);
             }
 
             try
@@ -149,7 +151,7 @@ public sealed class RuoyuConsulKvLoader
             }
             catch when (attempt < maxRetries)
             {
-                Thread.Sleep(250 * attempt);
+                Thread.Sleep(RetryBackoffBaseMilliseconds * attempt);
             }
         }
 

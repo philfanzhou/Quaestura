@@ -23,6 +23,15 @@ namespace Quaestura.Service.Endpoints;
 
 public static class QuestionEndpoints
 {
+    private const string LoggerCategory = "QuestionEndpoints";
+    private const string QuestionResource = "Question";
+    private const string QuestionIdMustBeUuidMessage = "Question ID must be a UUID string";
+    private const string InvalidQuestionJsonMessage = "Invalid question JSON";
+    private const string PicturesField = "pictures";
+    private const string DefaultPictureExtension = ".jpg";
+    private const int MinBatchSize = 1;
+    private const int MaxBatchSize = 100;
+
     public static WebApplication MapQuestionEndpoints(this WebApplication app)
     {
         var group = app.MapGroup("/admin/questions");
@@ -49,7 +58,7 @@ public static class QuestionEndpoints
         [FromQuery] int size = 10,
         [FromServices] ILoggerFactory? loggerFactory = null)
     {
-        var logger = loggerFactory?.CreateLogger("QuestionEndpoints");
+        var logger = loggerFactory?.CreateLogger(LoggerCategory);
 
         Guid? filterTagId = null;
         if (!string.IsNullOrWhiteSpace(tagId))
@@ -76,7 +85,7 @@ public static class QuestionEndpoints
     {
         var result = await service.GetAsync(id);
         if (result == null)
-            throw new EntityNotFoundException("Question", id.ToString());
+            throw new EntityNotFoundException(QuestionResource, id.ToString());
 
         var dto = QuestionResponse.From(result.Value.question, result.Value.content);
         await ResolvePictureUrlsAsync(ossService, dto);
@@ -89,8 +98,8 @@ public static class QuestionEndpoints
         IQuestionService service,
         IOssQuestionService ossService)
     {
-        if (request.Ids is not { Count: >= 1 and <= 100 })
-            throw new ValidationException("Provide between 1 and 100 question IDs");
+        if (request.Ids is not { Count: >= MinBatchSize and <= MaxBatchSize })
+            throw new ValidationException($"Provide between {MinBatchSize} and {MaxBatchSize} question IDs");
 
         var items = await service.GetByIdsAsync(request.Ids.Distinct().ToList());
         var questions = items.ToDictionary(item => item.Question.Id,
@@ -110,7 +119,7 @@ public static class QuestionEndpoints
         IValidator<CreateQuestionRequest> validator,
         [FromServices] ILoggerFactory loggerFactory)
     {
-        var logger = loggerFactory.CreateLogger("QuestionEndpoints");
+        var logger = loggerFactory.CreateLogger(LoggerCategory);
         var userId = user.GetRequiredUserId();
 
         if (!request.HasFormContentType)
@@ -133,13 +142,13 @@ public static class QuestionEndpoints
             questionPayload = JsonSerializer.Deserialize<CreateQuestionRequest>(
                 questionJson.ToString(),
                 new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
-                ?? throw new ValidationException("Invalid question JSON");
+                ?? throw new ValidationException(InvalidQuestionJsonMessage);
         }
         catch (JsonException ex)
         {
             throw new ValidationException(string.Equals(ex.Path, "$.id", StringComparison.OrdinalIgnoreCase)
-                ? "Question ID must be a UUID string"
-                : "Invalid question JSON");
+                ? QuestionIdMustBeUuidMessage
+                : InvalidQuestionJsonMessage);
         }
 
         var validation = await validator.ValidateAsync(questionPayload);
@@ -150,7 +159,7 @@ public static class QuestionEndpoints
         if (!string.IsNullOrWhiteSpace(questionPayload.Id))
         {
             if (!Guid.TryParse(questionPayload.Id, out var parsedId))
-                throw new ValidationException("Question ID must be a UUID string");
+                throw new ValidationException(QuestionIdMustBeUuidMessage);
             questionId = parsedId;
         }
         else if (InvalidQuestionClassification.Check(subject, grade) is { } error)
@@ -175,11 +184,11 @@ public static class QuestionEndpoints
 
         // A new question needs a stem or at least one picture; check before anything is uploaded.
         if (questionId is null && string.IsNullOrWhiteSpace(contentPayload?.Content)
-            && !form.Files.GetFiles("pictures").Any())
+            && !form.Files.GetFiles(PicturesField).Any())
             throw new ValidationException([new ValidationFailure("content", "Provide a stem or at least one picture")]);
 
         // Validate and read uploaded pictures
-        var pictureFiles = form.Files.GetFiles("pictures");
+        var pictureFiles = form.Files.GetFiles(PicturesField);
         if (questionId == null)
             QuestionPresentation.Validate(contentPayload?.ContentFormat, contentPayload?.Content,
                 contentPayload?.Options, contentPayload?.Sources, pictureFiles.Count);
@@ -193,7 +202,7 @@ public static class QuestionEndpoints
 
                 var stream = new MemoryStream(bytes);
                 var ext = Path.GetExtension(file.FileName);
-                if (string.IsNullOrEmpty(ext)) ext = ".jpg";
+                if (string.IsNullOrEmpty(ext)) ext = DefaultPictureExtension;
                 var safeFileName = $"q_{Guid.NewGuid():N}{ext}";
                 pictureStreams.Add((stream, safeFileName, file.ContentType));
             }
@@ -263,11 +272,11 @@ public static class QuestionEndpoints
         IOssQuestionService ossService,
         [FromServices] ILoggerFactory loggerFactory)
     {
-        var logger = loggerFactory.CreateLogger("QuestionEndpoints");
+        var logger = loggerFactory.CreateLogger(LoggerCategory);
 
         var existing = await service.GetAsync(id);
         if (existing == null)
-            throw new EntityNotFoundException("Question", id.ToString());
+            throw new EntityNotFoundException(QuestionResource, id.ToString());
 
         var picturePaths = string.IsNullOrEmpty(existing.Value.question.PicturePaths)
             ? new List<string>()

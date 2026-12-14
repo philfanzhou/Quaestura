@@ -29,18 +29,12 @@ public sealed class IdentityAuthenticationOptionsValidator
             errors.Add("IdentityService:ClockSkewSeconds must be between 0 and 300.");
         }
 
-        if (authority is not null
-            && !string.Equals(authority.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase)
-            && !string.Equals(authority.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+        if (authority is not null && !UsesHttpOrHttpsScheme(authority))
         {
             errors.Add("IdentityService:Authority must use HTTP or HTTPS.");
         }
 
-        if ((authority is not null
-                && string.Equals(authority.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase)
-             || issuer is not null
-                && string.Equals(issuer.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase))
-            && options.RequireHttpsMetadata)
+        if ((UsesHttpScheme(authority) || UsesHttpScheme(issuer)) && options.RequireHttpsMetadata)
         {
             errors.Add(
                 "IdentityService:RequireHttpsMetadata must be false when Authority or Issuer explicitly uses HTTP.");
@@ -63,7 +57,19 @@ public sealed class IdentityAuthenticationOptionsValidator
             return false;
         }
 
-        return string.Equals(uri!.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase)
-            || string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase);
+        return UsesHttpOrHttpsScheme(uri);
+    }
+
+    private static bool UsesHttpScheme(Uri? uri)
+    {
+        return uri is not null
+            && string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool UsesHttpOrHttpsScheme(Uri? uri)
+    {
+        return UsesHttpScheme(uri)
+            || uri is not null
+            && string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase);
     }
 }

@@ -66,14 +66,7 @@ public sealed class RuoyuConsulCacheService : IDisposable
             var verify = File.ReadAllText(tmpPath);
             _ = JsonSerializer.Deserialize<Dictionary<string, string?>>(verify, JsonOptions);
 
-            if (File.Exists(_cacheFilePath))
-            {
-                File.Replace(tmpPath, _cacheFilePath, destinationBackupFileName: null);
-            }
-            else
-            {
-                File.Move(tmpPath, _cacheFilePath);
-            }
+            CommitTempFile(tmpPath, _cacheFilePath);
 
             var metadata = new CacheMetadata
             {
@@ -85,20 +78,25 @@ public sealed class RuoyuConsulCacheService : IDisposable
             var metaTmp = _metadataFilePath + ".tmp";
             File.WriteAllText(metaTmp, metaJson);
 
-            if (File.Exists(_metadataFilePath))
-            {
-                File.Replace(metaTmp, _metadataFilePath, destinationBackupFileName: null);
-            }
-            else
-            {
-                File.Move(metaTmp, _metadataFilePath);
-            }
+            CommitTempFile(metaTmp, _metadataFilePath);
 
             _logger?.LogDebug("Consul cache saved: {Count} keys at {Path}", data.Count, _cacheFilePath);
         }
         finally
         {
             _semaphore.Release();
+        }
+    }
+
+    private static void CommitTempFile(string tempPath, string destinationPath)
+    {
+        if (File.Exists(destinationPath))
+        {
+            File.Replace(tempPath, destinationPath, destinationBackupFileName: null);
+        }
+        else
+        {
+            File.Move(tempPath, destinationPath);
         }
     }
 

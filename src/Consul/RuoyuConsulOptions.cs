@@ -83,29 +83,28 @@ public sealed class RuoyuConsulOptions
         return options;
     }
 
+    private static void ApplyAuthority(RuoyuConsulOptions options, Uri uri)
+    {
+        options.Host = uri.Host;
+        if (!uri.IsDefaultPort)
+        {
+            options.Port = uri.Port;
+        }
+    }
+
     private static void ApplyHttpAddressOverride(RuoyuConsulOptions options, string httpAddress)
     {
         var normalized = httpAddress.Trim();
         if (Uri.TryCreate($"http://{normalized}", UriKind.Absolute, out var hostPortUri))
         {
-            options.Host = hostPortUri.Host;
-            if (!hostPortUri.IsDefaultPort)
-            {
-                options.Port = hostPortUri.Port;
-            }
-
+            ApplyAuthority(options, hostPortUri);
             return;
         }
 
         if (Uri.TryCreate(normalized, UriKind.Absolute, out var absoluteUri) &&
             !string.IsNullOrWhiteSpace(absoluteUri.Host))
         {
-            options.Host = absoluteUri.Host;
-            if (!absoluteUri.IsDefaultPort)
-            {
-                options.Port = absoluteUri.Port;
-            }
-
+            ApplyAuthority(options, absoluteUri);
             return;
         }
 

@@ -108,10 +108,7 @@ public static class KnowledgeEndpoints
         {
             var (success, isDuplicate) = await service.AddAsync(knowledge, userId);
             if (isDuplicate)
-                throw new DomainException(
-                    "Knowledge with same (subject, grade, name) already exists",
-                    "QUAESTURA_KNOWLEDGE_DUPLICATE",
-                    System.Net.HttpStatusCode.Conflict);
+                throw DuplicateKnowledgeName();
             if (!success)
                 throw new DomainException(
                     "Create failed", "QUAESTURA_KNOWLEDGE_CREATE_FAILED",
@@ -129,17 +126,11 @@ public static class KnowledgeEndpoints
             catch (DbUpdateException ex) when (ex.InnerException is PostgresException
                 { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "IX_knowledge_subject_grade_name" })
             {
-                throw new DomainException(
-                    "Knowledge with same (subject, grade, name) already exists",
-                    "QUAESTURA_KNOWLEDGE_DUPLICATE",
-                    System.Net.HttpStatusCode.Conflict);
+                throw DuplicateKnowledgeName();
             }
             var (success, isReferenced, wouldCreateCycle, isDuplicate) = update;
             if (isDuplicate)
-                throw new DomainException(
-                    "Knowledge with same (subject, grade, name) already exists",
-                    "QUAESTURA_KNOWLEDGE_DUPLICATE",
-                    System.Net.HttpStatusCode.Conflict);
+                throw DuplicateKnowledgeName();
             if (isReferenced)
                 throw new BusinessPreconditionException(
                     "Knowledge is referenced and cannot be updated", "QUAESTURA_KNOWLEDGE_REFERENCED");
@@ -164,6 +155,13 @@ public static class KnowledgeEndpoints
 
         return Results.Ok(new { success = true, data = new { id = id.ToString(), deleted = true } });
     }
+
+    /// <summary>The conflict returned when another point already owns the requested (subject, grade, name).</summary>
+    private static DomainException DuplicateKnowledgeName() =>
+        new(
+            "Knowledge with same (subject, grade, name) already exists",
+            "QUAESTURA_KNOWLEDGE_DUPLICATE",
+            System.Net.HttpStatusCode.Conflict);
 
     private static KnowledgeResponse MapToResponse(Knowledge entity)
     {

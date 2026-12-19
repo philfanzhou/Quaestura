@@ -15,6 +15,7 @@ public class QuestionResponse
     public int Level { get; set; }
     public int Type { get; set; }
     public int Width { get; set; }
+    public decimal AnswerSpaceMm { get; set; }
     public int Height { get; set; }
     public List<string> PicturePaths { get; set; } = new();
     public string Content { get; set; } = string.Empty;
@@ -39,6 +40,7 @@ public class QuestionResponse
             Type = entity.Type,
             Width = entity.Width,
             Height = entity.Height,
+            AnswerSpaceMm = entity.AnswerSpaceMm ?? Question.DefaultAnswerSpace(entity.Type),
             UserId = entity.UserId,
             StudentId = entity.StudentId,
             Subject = entity.Subject,

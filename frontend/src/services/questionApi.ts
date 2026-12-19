@@ -10,6 +10,9 @@ export const questionApi = {
     const response = await httpClient.get<SingleResult<Question>>(`/admin/questions/${id}`)
     return response.data.data
   },
+  async setSpacing(id: string, answerSpaceMm: number | null): Promise<number> {
+    return (await httpClient.put<SingleResult<number>>('/admin/questions/' + id + '/answer-space', { answerSpaceMm })).data.data
+  },
   async delete(id: string): Promise<MutationResult> {
     const response = await httpClient.delete<MutationResult>(`/admin/questions/${id}`)
     return response.data

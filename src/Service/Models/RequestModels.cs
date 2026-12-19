@@ -16,6 +16,7 @@ public class CreateQuestionRequest
     public int Level { get; set; }
     public int Type { get; set; }
     public int Width { get; set; } = 800;
+    public decimal? AnswerSpaceMm { get; set; }
     public int Height { get; set; } = 600;
     public string? StudentId { get; set; }
 }

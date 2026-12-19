@@ -31,6 +31,17 @@ public class Question
     [Column("height")]
     public int Height { get; set; }
 
+    [Column("answer_space_mm")]
+    public decimal? AnswerSpaceMm { get; set; }
+
+    public static decimal DefaultAnswerSpace(int type) => type switch
+    {
+        1 or 2 or 3 => 5m,
+        4 => 10m,
+        6 => 40m,
+        _ => 80m
+    };
+
     [Column("picture_paths")]
     public string? PicturePaths { get; set; }
 

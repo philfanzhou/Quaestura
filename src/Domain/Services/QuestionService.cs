@@ -42,6 +42,7 @@ public class QuestionService : IQuestionService
         entity.CreatedAt = DateTimeOffset.UtcNow;
         entity.UpdatedAt = DateTimeOffset.UtcNow;
         entity.UserId = userId;
+        entity.AnswerSpaceMm ??= Question.DefaultAnswerSpace(entity.Type);
         entity.Subject = subject;
         entity.Grade = grade;
         if (picturePaths.Count > 0)
@@ -137,6 +138,7 @@ public class QuestionService : IQuestionService
         existing.Type = entity.Type;
         existing.Width = entity.Width;
         existing.Height = entity.Height;
+        existing.AnswerSpaceMm = entity.AnswerSpaceMm ?? existing.AnswerSpaceMm;
         existing.Grade = entity.Grade;
         existing.Subject = entity.Subject;
         existing.StudentId = entity.StudentId;

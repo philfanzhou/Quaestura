@@ -24,6 +24,7 @@ public static class WorksheetCatalogEndpoints
         });
         catalog.MapGet("/questions", QuestionEndpoints.SearchQuestions);
         catalog.MapPost("/questions/batch-get", QuestionEndpoints.BatchGetQuestions);
+        catalog.MapPost("/questions/printable", QuestionEndpoints.PrintableAsync);
         catalog.MapGet("/tags", TagEndpoints.ListTags);
     }
 }

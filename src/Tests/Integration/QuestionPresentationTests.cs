@@ -34,6 +34,11 @@ public sealed class QuestionPresentationTests(QuaesturaApiFactory factory) : ICl
         oss.Verify(x => x.UploadPicturesAsync(It.IsAny<IEnumerable<(Stream, string, string)>>()), Times.Once);
 
         var question = (await client.GetFromJsonAsync<JsonElement>($"/admin/questions/{id}")).GetProperty("data");
+        Assert.Equal(5m, question.GetProperty("answerSpaceMm").GetDecimal());
+        (await client.PutAsJsonAsync($"/admin/questions/{id}/answer-space", new { answerSpaceMm = 0 })).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync($"/admin/questions/{id}/answer-space", new { answerSpaceMm = -1 })).StatusCode);
+        var changed = await client.GetFromJsonAsync<JsonElement>($"/admin/questions/{id}");
+        Assert.Equal(0m, changed.GetProperty("data").GetProperty("answerSpaceMm").GetDecimal());
         Assert.Equal(options, question.GetProperty("options").Deserialize<string[]>());
         Assert.Equal(sources, question.GetProperty("sources").Deserialize<string[]>());
         Assert.Equal(paths, question.GetProperty("picturePaths").Deserialize<string[]>());

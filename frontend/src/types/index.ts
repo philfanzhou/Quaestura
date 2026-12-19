@@ -47,6 +47,7 @@ export interface Question {
   type: number
   width: number
   height: number
+  answerSpaceMm: number
   picturePaths: string[]
   content: string
   contentFormat?: 'plain' | 'rich'

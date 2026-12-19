@@ -48,6 +48,7 @@ Approval writes the decision and knowledge text in one transaction. The request 
 | `updated_at` | TIMESTAMPTZ | NOT NULL | Last update time (concurrency check) |
 | `level` | INT | NOT NULL | Difficulty level |
 | `type` | INT | NOT NULL | Question type |
+| `answer_space_mm` | NUMERIC | NULL | Answer space in millimeters. Migration AddAnswerSpace initializes existing rows by type. Null reads use the type default. |
 | `width` | INT | NOT NULL | Image width |
 | `height` | INT | NOT NULL | Image height |
 | `picture_paths` | TEXT | NULL | Image path list (JSON array) |

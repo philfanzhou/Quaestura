@@ -991,3 +991,9 @@ missing navigation headers, HTML quality zero, and business API responses retain
 status and body. The package handles logout-return correlation and Cookie deletion first. The SPA
 requires explicit enabling, the default CSRF header, and the fixed landing
 `/login?reason=signed_out`; see [Deployment](../development/Deployment.md#hosted-login-rollout).
+
+## Printable answer space
+
+Question responses include answerSpaceMm in millimeters. Creation defaults to 5 for types 1–3, 10 for type 4, 40 for calculation (6), and 80 for type 5 or unknown. A supplied nonnegative value overrides the default. Ordinary edits omitting it preserve the setting. PUT /admin/questions/{id}/answer-space takes {"answerSpaceMm":0} or null for the type default. The same controls appear in question detail.
+
+POST /internal/v1/worksheet-catalog/questions/printable uses the reader key and batch-get request shape. It returns ordered id/question pairs with printable fields, spacing and updatedAt, excluding answers, explanations and uploader information. Missing IDs have null questions. Per-paper overrides stay with Homework.

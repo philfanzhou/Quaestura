@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Security.Claims;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 using FluentValidation;
 using FluentValidation.Results;
@@ -12,6 +13,8 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Logging;
+using Microsoft.EntityFrameworkCore;
+using Quaestura.Database;
 using Quaestura.Common.Authentication;
 using Quaestura.Database.Entity;
 using Quaestura.Domain.Services;
@@ -23,6 +26,8 @@ namespace Quaestura.Service.Endpoints;
 
 public static class QuestionEndpoints
 {
+    public sealed record SpacingEdit(decimal? AnswerSpaceMm);
+
     public static WebApplication MapQuestionEndpoints(this WebApplication app)
     {
         var group = app.MapGroup("/admin/questions");
@@ -31,6 +36,16 @@ public static class QuestionEndpoints
         group.MapGet("/{id:guid}", GetQuestion);
         group.MapPost("/batch-get", BatchGetQuestions);
         group.MapPost("/", UploadQuestion).DisableAntiforgery();
+        group.MapPut("/{id:guid}/answer-space", async (Guid id, SpacingEdit edit, QuaesturaDbContext db, CancellationToken ct) =>
+        {
+            if (edit.AnswerSpaceMm < 0) throw new ValidationException("Answer space cannot be negative");
+            var question = await db.Questions.SingleOrDefaultAsync(q => q.Id == id, ct)
+                ?? throw new EntityNotFoundException("Question", id.ToString());
+            question.AnswerSpaceMm = edit.AnswerSpaceMm ?? Question.DefaultAnswerSpace(question.Type);
+            question.UpdatedAt = DateTimeOffset.UtcNow;
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(new { success = true, data = question.AnswerSpaceMm });
+        });
         group.MapDelete("/{id:guid}", DeleteQuestion);
 
         return app;
@@ -100,6 +115,26 @@ public static class QuestionEndpoints
 
         var data = request.Ids.Select(id => new { id, question = questions.GetValueOrDefault(id) });
         return Results.Ok(new { success = true, data });
+    }
+
+    internal static async Task<IResult> PrintableAsync(
+        BatchGetQuestionsRequest request, IQuestionService service, IOssQuestionService ossService)
+    {
+        if (request.Ids is not { Count: >= 1 and <= 100 })
+            throw new ValidationException("Provide between 1 and 100 question IDs");
+        var rows = await service.GetByIdsAsync(request.Ids.Distinct().ToList());
+        var data = rows.ToDictionary(x => x.Question.Id, x => QuestionResponse.From(x.Question, x.Content));
+        foreach (var question in data.Values)
+            await ResolvePictureUrlsAsync(ossService, question);
+        return Results.Ok(new { success = true, data = request.Ids.Select(id =>
+        {
+            var q = data.GetValueOrDefault(id);
+            return new { id, question = q == null ? null : new
+            {
+                q.Id, q.Subject, q.Grade, q.Type, q.Content, q.ContentFormat, q.Options,
+                q.PicturePaths, q.AnswerSpaceMm, q.UpdatedAt
+            }};
+        }) });
     }
 
     private static async Task<IResult> UploadQuestion(
@@ -216,6 +251,7 @@ public static class QuestionEndpoints
                 Type = questionPayload.Type,
                 Width = questionPayload.Width,
                 Height = questionPayload.Height,
+                AnswerSpaceMm = questionPayload.AnswerSpaceMm,
                 Grade = grade,
                 Subject = subject,
                 StudentId = questionPayload.StudentId

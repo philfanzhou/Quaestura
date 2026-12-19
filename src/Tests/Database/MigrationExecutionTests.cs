@@ -52,14 +52,15 @@ public sealed class MigrationExecutionTests : IAsyncLifetime
         const string previous = QuaesturaMigrationExecutor.AddKnowledgeChangesMigrationId;
         await context.Database.MigrateAsync(previous);
         var question = new Quaestura.Database.Entity.Question { Subject = 2, Grade = 9 };
-        context.Questions.Add(question);
-        await context.SaveChangesAsync();
+        await context.Database.ExecuteSqlInterpolatedAsync(
+            $"INSERT INTO question(id, created_at, updated_at, level, type, width, height, subject, grade) VALUES ({question.Id}, NOW(), NOW(), 1, 6, 800, 600, 2, 9)");
         await context.Database.ExecuteSqlInterpolatedAsync(
             $"INSERT INTO question_content(question_id,content) VALUES ({question.Id},'plain stem')");
         var result = await MigrationOrchestration.OrchestrateAsync(context, _fixture.GetConnectionString(_database));
         result.Succeeded.Should().BeTrue();
         await AssertCurrentContractAsync(context);
         var content = await context.QuestionContents.SingleAsync();
+        (await context.Questions.SingleAsync()).AnswerSpaceMm.Should().Be(40m);
         content.Content.Should().Be("plain stem");
         content.ContentFormat.Should().BeNull();
         content.Options.Should().BeNull();

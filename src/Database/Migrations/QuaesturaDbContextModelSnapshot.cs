@@ -173,6 +173,10 @@ namespace Quaestura.Database.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("grade");
 
+                    b.Property<decimal?>("AnswerSpaceMm")
+                        .HasColumnType("numeric")
+                        .HasColumnName("answer_space_mm");
+
                     b.Property<int>("Height")
                         .HasColumnType("integer")
                         .HasColumnName("height");

@@ -139,6 +139,11 @@
               <div class="detail-value">{{ detail.level }} / {{ detail.type }}</div>
             </div>
             <div class="detail-field">
+              <label>作答留白（毫米） <input type="number" min="0" step="any" v-model.number="spacing" /></label>
+              <button :disabled="savingSpace || typeof spacing !== 'number' || spacing < 0" @click="saveSpace(false)">保存留白</button>
+              <button :disabled="savingSpace" @click="saveSpace(true)">恢复题型默认值</button>
+            </div>
+            <div class="detail-field">
               <div class="detail-label">题干</div>
               <QuestionText v-if="detail.contentFormat === 'rich'" :text="detail.content"
                 :pictures="detail.picturePaths" image-label="题干插图" />
@@ -249,6 +254,7 @@ const typeOptions = [
   { value: 3, label: '3-判断' },
   { value: 4, label: '4-填空' },
   { value: 5, label: '5-问答' },
+  { value: 6, label: '6-计算' },
 ]
 
 function subjectLabel(value: number): string {
@@ -323,11 +329,29 @@ function resetSearch() {
   firstPage()
 }
 
+const spacing = ref(0)
+const savingSpace = ref(false)
+async function saveSpace(reset: boolean) {
+  const row = detail.value
+  if (!row || savingSpace.value) return
+  savingSpace.value = true
+  try {
+    const value = await questionApi.setSpacing(row.id, reset ? null : spacing.value)
+    if (detail.value === row) spacing.value = row.answerSpaceMm = value
+    showToast('留白已保存', 'success')
+  } catch (e) {
+    showToast(getApiErrorMessage(e), 'error')
+  } finally {
+    savingSpace.value = false
+  }
+}
+
 async function viewDetail(row: Question) {
   detail.value = null
   detailVisible.value = true
   try {
     detail.value = await questionApi.getById(row.id)
+    spacing.value = detail.value.answerSpaceMm
   } catch (e) {
     showToast(getApiErrorMessage(e), 'error')
     detailVisible.value = false

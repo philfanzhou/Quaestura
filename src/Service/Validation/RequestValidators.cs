@@ -13,6 +13,8 @@ public class CreateQuestionRequestValidator : AbstractValidator<CreateQuestionRe
         RuleFor(x => x.Level)
             .GreaterThanOrEqualTo(0).WithMessage("Level must not be negative");
 
+        RuleFor(x => x.AnswerSpaceMm).GreaterThanOrEqualTo(0m);
+
         RuleFor(x => x.Type)
             .GreaterThanOrEqualTo(0).WithMessage("Type must not be negative");
     }

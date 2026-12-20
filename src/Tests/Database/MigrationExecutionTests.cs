@@ -46,6 +46,29 @@ public sealed class MigrationExecutionTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task PictureUpgradePreservesSlotsAndRollsBackToPathLists()
+    {
+        using var db = _fixture.CreateContext(_database);
+        const string before = "20261218090000_AddAnswerSpace";
+        await db.Database.MigrateAsync(before);
+        var id = Guid.NewGuid();
+        const string paths = """["z.png","a.png","z.png"]""";
+        await db.Database.ExecuteSqlInterpolatedAsync(
+            $"INSERT INTO question(id, created_at, updated_at, level, type, width, height, subject, grade, picture_paths) VALUES ({id}, NOW(), NOW(), 1, 2, 1500, 900, 2, 9, {paths})");
+        var result = await MigrationOrchestration.OrchestrateAsync(db, _fixture.GetConnectionString(_database));
+        result.Succeeded.Should().BeTrue();
+        await AssertCurrentContractAsync(db);
+        var pictures = Quaestura.Domain.Services.QuestionPicture.Read((await db.Questions.SingleAsync()).PicturePaths);
+        pictures.Select(p => p.Path).Should().Equal("z.png", "a.png", "z.png");
+        pictures.Select(p => p.PrintWidthMm).Should().Equal(80m, 80m, 80m);
+        await db.Database.MigrateAsync(before);
+        var legacy = await db.Database.SqlQueryRaw<string>("SELECT picture_paths AS \"Value\" FROM question").SingleAsync();
+        System.Text.Json.JsonSerializer.Deserialize<string[]>(legacy).Should().Equal("z.png", "a.png", "z.png");
+        (await new QuaesturaMigrationExecutor(db).InspectAsync())
+            .Should().Be(ServiceMantle.Migration.MigrationObservationState.PendingMigration);
+    }
+
+    [Fact]
     public async Task QuestionPresentationUpgradeAcceptsThePreviousSchemaAndPreservesPlainStems()
     {
         using var context = _fixture.CreateContext(_database);

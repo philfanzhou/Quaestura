@@ -86,6 +86,8 @@ Database startup directly invokes the shared ServiceMantle 0.3.1 `StartupDatabas
 | History contains migration ids this application does not know | `VersionTooNew` | Startup is refused; deploy a version that knows the history or restore a supported backup |
 | Missing/extra columns, wrong types or nullability, missing/renamed PK/FK/indexes, partial table sets, or history that contradicts the schema | `InspectionFailed` | Startup is refused with zero writes; repair the structure from a backup and restart |
 
+For `20261220010000_PicturePrintWidths`, stop older instances and back up the database before starting Quaestura. It upgrades ordered pictures in place. Upgrade Exercita and the portals to use these widths. Existing published PDFs stay unchanged. To return to the preceding catalog binary, stop writers and downgrade to `20261218090000_AddAnswerSpace` using the new migrations. Review the [downgrade data loss and restore procedure](../database/README.md#picture-size-migration) first.
+
 The `RemoveQuestionMistakeId` migration drops only `question.mistake_id`. Stop older application instances before upgrading because they read that column. Rolling the migration back restores an empty nullable column. Recovering its former values requires a pre-upgrade backup.
 
 `AddQuestionPresentation` adds three nullable columns to `question_content`. Existing questions need no backfill. To return to the preceding binary, stop writers, back up rich content, and use the new migrations to downgrade to `20261129015852_AddKnowledgeChanges`. Downgrading drops the options, source names and format marker. Remaining rich stems will display their literal markup in the older UI.

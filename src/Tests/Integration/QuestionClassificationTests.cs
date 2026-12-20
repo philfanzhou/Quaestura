@@ -171,7 +171,7 @@ public sealed class QuestionClassificationTests(QuaesturaApiFactory factory) : I
             using var result = await Edit(client, id, subject, grade, withPicture: false);
             Assert.Equal(HttpStatusCode.OK, result.StatusCode);
             var saved = await db.Questions.AsNoTracking().SingleAsync(q => q.Id == id);
-            Assert.Equal((subject, grade, 123, 456), (saved.Subject, saved.Grade, saved.Width, saved.Height));
+            Assert.Equal((subject, grade), (saved.Subject, saved.Grade));
             Assert.Equal("B", (await db.QuestionContents.AsNoTracking().SingleAsync(c => c.QuestionId == id)).CorrectAnswer);
             Assert.Equal(binding.Id, await db.QuestionKnowledges.Where(r => r.QuestionId == history.Id).Select(r => r.Id).SingleAsync());
         }

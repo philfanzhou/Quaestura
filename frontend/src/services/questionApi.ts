@@ -10,6 +10,9 @@ export const questionApi = {
     const response = await httpClient.get<SingleResult<Question>>(`/admin/questions/${id}`)
     return response.data.data
   },
+  async setPictureWidths(id: string, widths: { key: string; printWidthMm: number }[]) {
+    await httpClient.put('/admin/questions/' + id + '/picture-widths', widths)
+  },
   async setSpacing(id: string, answerSpaceMm: number | null): Promise<number> {
     return (await httpClient.put<SingleResult<number>>('/admin/questions/' + id + '/answer-space', { answerSpaceMm })).data.data
   },

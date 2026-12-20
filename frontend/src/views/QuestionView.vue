@@ -143,6 +143,21 @@
               <button :disabled="savingSpace || typeof spacing !== 'number' || spacing < 0" @click="saveSpace(false)">保存留白</button>
               <button :disabled="savingSpace" @click="saveSpace(true)">恢复题型默认值</button>
             </div>
+            <div v-if="detail.pictures?.length" class="detail-field">
+              <div class="detail-label">配图打印宽度（毫米）</div>
+              <div class="picture-widths">
+                <label v-for="(picture, i) in detail.pictures" :key="picture.key">
+                  <img :src="picture.path" alt="" referrerpolicy="no-referrer" />
+                  图 {{ i + 1 }}
+                  <input type="number" min="1" max="182" step="any" v-model.number="widths[i]"
+                    :disabled="savingWidths" :aria-label="'图 ' + (i + 1) + ' 打印宽度毫米'" />
+                </label>
+              </div>
+              <button class="btn btn-secondary" :disabled="savingWidths || !widthsValid" @click="saveWidths">
+                保存打印宽度
+              </button>
+              <span class="width-note">1–182 毫米，高度等比缩放</span>
+            </div>
             <div class="detail-field">
               <div class="detail-label">题干</div>
               <QuestionText v-if="detail.contentFormat === 'rich'" :text="detail.content"
@@ -329,6 +344,25 @@ function resetSearch() {
   firstPage()
 }
 
+const widths = ref<number[]>([])
+const savingWidths = ref(false)
+const widthsValid = computed(() => widths.value.every(n => Number.isFinite(n) && n >= 1 && n <= 182))
+async function saveWidths() {
+  const row = detail.value
+  if (!row || savingWidths.value || !widthsValid.value) return
+  savingWidths.value = true
+  const edits = row.pictures.map(({ key }, i) => ({ key, printWidthMm: widths.value[i]! }))
+  try {
+    await questionApi.setPictureWidths(row.id, edits)
+    row.pictures.forEach((picture, i) => { picture.printWidthMm = edits[i]!.printWidthMm })
+    showToast('配图打印宽度已保存', 'success')
+  } catch (e) {
+    showToast(getApiErrorMessage(e), 'error')
+  } finally {
+    savingWidths.value = false
+  }
+}
+
 const spacing = ref(0)
 const savingSpace = ref(false)
 async function saveSpace(reset: boolean) {
@@ -352,6 +386,7 @@ async function viewDetail(row: Question) {
   try {
     detail.value = await questionApi.getById(row.id)
     spacing.value = detail.value.answerSpaceMm
+    widths.value = (detail.value.pictures ?? []).map(p => p.printWidthMm)
   } catch (e) {
     showToast(getApiErrorMessage(e), 'error')
     detailVisible.value = false
@@ -385,6 +420,11 @@ onMounted(loadList)
 </script>
 
 <style scoped>
+.picture-widths { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 10px; }
+.picture-widths label { display: flex; align-items: center; gap: 8px; }
+.picture-widths img { width: 64px; height: 48px; object-fit: contain; }
+.picture-widths input { width: 76px; padding: 5px; }
+.width-note { margin-left: 8px; font-size: 12px; }
 .question-view {
   max-width: 1400px;
 }

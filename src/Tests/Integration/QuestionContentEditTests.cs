@@ -82,7 +82,7 @@ public sealed class QuestionContentEditTests(QuaesturaApiFactory factory) : ICla
     {
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<QuaesturaDbContext>();
-        var question = new Question { Subject = 2, Grade = 7, PicturePaths = picturePaths, Width = 800, Height = 600 };
+        var question = new Question { Subject = 2, Grade = 7, PicturePaths = picturePaths };
         db.Add(question);
         db.Add(new QuestionContent { QuestionId = question.Id, Content = stem, CorrectAnswer = "Original answer", Analysis = "Original explanation" });
         await db.SaveChangesAsync();

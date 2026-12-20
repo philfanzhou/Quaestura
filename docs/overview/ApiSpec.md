@@ -106,8 +106,10 @@ Search/paginate questions.
       "id": "uuid",
       "level": 1,
       "type": 1,
-      "width": 800,
-      "height": 600,
+      "pictures": [
+        {"key":"opaque1", "path":"https://...presigned-url-1", "printWidthMm":80},
+        {"key":"opaque2", "path":"https://...presigned-url-2", "printWidthMm":35}
+      ],
       "picturePaths": ["https://...presigned-url-1", "https://...presigned-url-2"],
       "content": "Question stem",
       "correctAnswer": "Correct answer",
@@ -149,8 +151,7 @@ Get question details.
     "id": "uuid",
     "level": 1,
     "type": 1,
-    "width": 800,
-    "height": 600,
+    "pictures": [{"key":"opaque1", "path":"https://...presigned-url", "printWidthMm":80}],
     "picturePaths": ["https://...presigned-url"],
     "content": "Question stem",
     "correctAnswer": "Correct answer",
@@ -212,8 +213,7 @@ An omitted, null, empty or whitespace-only `id` creates a question. Any other va
   "id": "uuid (optional, present = update, absent = create)",
   "level": 1,
   "type": 1,
-  "width": 800,
-  "height": 600,
+  "pictureWidthsMm": [80, 35, 35, 35, 35],
   "studentId": "uuid (optional)"
 }
 ```
@@ -230,6 +230,8 @@ An omitted, null, empty or whitespace-only `id` creates a question. Any other va
   "analysis": "Explanation"
 }
 ```
+
+Supply optional `pictureWidthsMm` in multipart `question` JSON with one number per uploaded file, in upload order. The default for new or replacement files is 80 mm each. The valid range is 1–182 mm inclusive. Edits without new files preserve the stored pictures and widths. Omit the widths on such edits. The old question-level `width` and `height` fields have been retired.
 
 The example uses five multipart pictures in upload order. In a rich stem or any option,
 `[[image:1]]` refers to the first picture of this question. The same index addresses
@@ -930,7 +932,7 @@ curl "http://localhost:5007/admin/questions?subject=1&grade=7&keyword=present%20
 ```bash
 curl -X POST http://localhost:5007/admin/questions \
   -H "Authorization: Bearer <jwt-token>" \
-  -F 'question={"level":1,"type":1,"width":800,"height":600}' \
+  -F 'question={"level":1,"type":1,"pictureWidthsMm":[80]}' \
   -F 'content={"content":"Question content","correctAnswer":"Answer","analysis":"Explanation"}' \
   -F 'subject=1' \
   -F 'grade=7' \
@@ -997,3 +999,9 @@ requires explicit enabling, the default CSRF header, and the fixed landing
 Question responses include answerSpaceMm in millimeters. Creation defaults to 5 for types 1–3, 10 for type 4, 40 for calculation (6), and 80 for type 5 or unknown. A supplied nonnegative value overrides the default. Ordinary edits omitting it preserve the setting. PUT /admin/questions/{id}/answer-space takes {"answerSpaceMm":0} or null for the type default. The same controls appear in question detail.
 
 POST /internal/v1/worksheet-catalog/questions/printable uses the reader key and batch-get request shape. It returns ordered id/question pairs with printable fields, spacing and updatedAt, excluding answers, explanations and uploader information. Missing IDs have null questions. Per-paper overrides stay with Homework.
+
+### Per-picture print width
+
+Question reads, including the internal printable batch, return ordered `pictures` entries with `key`, `path` (signed URL) and `printWidthMm`. `picturePaths` remains available for older clients. References use the same one-based ordering for both arrays. The key identifies a stored image at its current position and stays stable across URL renewal.
+
+`PUT /admin/questions/{id}/picture-widths` takes the full list of `{ "key": "...", "printWidthMm": 65.5 }` objects in current order. Use the keys returned by the last read. A missing, moved or replaced slot returns 409. Invalid widths return 400. Save updates the question timestamp. Question detail exposes one numeric field per image. Renderers use millimeters and preserve aspect ratio within the printable area.

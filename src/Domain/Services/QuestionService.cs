@@ -13,9 +13,9 @@ namespace Quaestura.Domain.Services;
 
 public interface IQuestionService
 {
-    Task<(Question question, QuestionContent? content)> AddAsync(string userId, Question entity, QuestionContent? content, List<string> picturePaths, int subject, int grade);
+    Task<(Question question, QuestionContent? content)> AddAsync(string userId, Question entity, QuestionContent? content, List<string> picturePaths, int subject, int grade, decimal[]? widths = null);
     Task<(Question question, QuestionContent? content)?> GetAsync(Guid id);
-    Task<bool> UpdateWithPicturesAsync(Question entity, QuestionContent? content, Func<Task<List<string>?>> getPicturePaths, int? replacementCount = null);
+    Task<bool> UpdateWithPicturesAsync(Question entity, QuestionContent? content, Func<Task<List<string>?>> getPicturePaths, int? replacementCount = null, decimal[]? widths = null);
     Task<List<QuestionWithContent>> GetByIdsAsync(List<Guid> ids);
     Task<bool> DeleteAsync(Guid id);
 }
@@ -29,7 +29,7 @@ public class QuestionService : IQuestionService
         _dbContext = dbContext;
     }
 
-    public async Task<(Question question, QuestionContent? content)> AddAsync(string userId, Question entity, QuestionContent? content, List<string> picturePaths, int subject, int grade)
+    public async Task<(Question question, QuestionContent? content)> AddAsync(string userId, Question entity, QuestionContent? content, List<string> picturePaths, int subject, int grade, decimal[]? widths = null)
     {
         if (entity == null || (picturePaths.Count == 0 && string.IsNullOrEmpty(content?.Content)))
         {
@@ -45,10 +45,7 @@ public class QuestionService : IQuestionService
         entity.AnswerSpaceMm ??= Question.DefaultAnswerSpace(entity.Type);
         entity.Subject = subject;
         entity.Grade = grade;
-        if (picturePaths.Count > 0)
-        {
-            entity.PicturePaths = JsonSerializer.Serialize(picturePaths);
-        }
+        entity.PicturePaths = QuestionPicture.Pack(picturePaths, widths);
 
         _dbContext.Questions.Add(entity);
 
@@ -71,10 +68,10 @@ public class QuestionService : IQuestionService
         return (question, content);
     }
 
-    public Task<bool> UpdateWithPicturesAsync(Question entity, QuestionContent? content, Func<Task<List<string>?>> getPicturePaths, int? replacementCount = null) =>
-        KnowledgeReferences.ChangeAsync(_dbContext, entity.Id, [], () => ApplyEditAsync(entity, content, getPicturePaths, replacementCount));
+    public Task<bool> UpdateWithPicturesAsync(Question entity, QuestionContent? content, Func<Task<List<string>?>> getPicturePaths, int? replacementCount = null, decimal[]? widths = null) =>
+        KnowledgeReferences.ChangeAsync(_dbContext, entity.Id, [], () => ApplyEditAsync(entity, content, getPicturePaths, replacementCount, widths));
 
-    private async Task<bool> ApplyEditAsync(Question entity, QuestionContent? content, Func<Task<List<string>?>> getPicturePaths, int? replacementCount)
+    private async Task<bool> ApplyEditAsync(Question entity, QuestionContent? content, Func<Task<List<string>?>> getPicturePaths, int? replacementCount, decimal[]? widths)
     {
         // Compare the edit to persisted values under the question lock, even when the caller
         // has already modified the entities tracked by this context.
@@ -119,7 +116,7 @@ public class QuestionService : IQuestionService
                 QuestionPresentation.Validate(format, stem, options, sources, replacementCount.Value);
             var picturePaths = await getPicturePaths();
             if (picturePaths != null)
-                paths = picturePaths.Count == 0 ? null : JsonSerializer.Serialize(picturePaths);
+                paths = QuestionPicture.Pack(picturePaths, widths);
             if (replacementCount == null || picturePaths?.Count != replacementCount)
                 QuestionPresentation.Validate(format, stem, options, sources, ReadPictures(paths).Length);
         }
@@ -136,8 +133,6 @@ public class QuestionService : IQuestionService
 
         existing.Level = entity.Level;
         existing.Type = entity.Type;
-        existing.Width = entity.Width;
-        existing.Height = entity.Height;
         existing.AnswerSpaceMm = entity.AnswerSpaceMm ?? existing.AnswerSpaceMm;
         existing.Grade = entity.Grade;
         existing.Subject = entity.Subject;
@@ -177,7 +172,7 @@ public class QuestionService : IQuestionService
         if (string.IsNullOrWhiteSpace(paths)) return [];
         try
         {
-            return JsonSerializer.Deserialize<string[]>(paths) ?? [];
+            return QuestionPicture.Read(paths).Select(p => p.Path).ToArray();
         }
         catch (JsonException)
         {

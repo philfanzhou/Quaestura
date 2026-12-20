@@ -15,9 +15,8 @@ public class CreateQuestionRequest
     public string? Id { get; set; }
     public int Level { get; set; }
     public int Type { get; set; }
-    public int Width { get; set; } = 800;
+    public decimal[]? PictureWidthsMm { get; set; }
     public decimal? AnswerSpaceMm { get; set; }
-    public int Height { get; set; } = 600;
     public string? StudentId { get; set; }
 }
 

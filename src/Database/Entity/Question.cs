@@ -25,12 +25,6 @@ public class Question
     [Column("type")]
     public int Type { get; set; }
 
-    [Column("width")]
-    public int Width { get; set; }
-
-    [Column("height")]
-    public int Height { get; set; }
-
     [Column("answer_space_mm")]
     public decimal? AnswerSpaceMm { get; set; }
 

@@ -117,7 +117,7 @@ public sealed class MigrationInspectionTests : IAsyncLifetime
 
     [Theory]
     // history claims current but the schema contradicts it
-    [InlineData("ALTER TABLE question DROP COLUMN width")]
+    [InlineData("ALTER TABLE question DROP COLUMN picture_paths")]
     [InlineData("ALTER TABLE question ADD COLUMN unexpected text NULL")]
     [InlineData("ALTER TABLE question ALTER COLUMN level DROP NOT NULL")]
     [InlineData("ALTER TABLE question ALTER COLUMN level TYPE bigint")]

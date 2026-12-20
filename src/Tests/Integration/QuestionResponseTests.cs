@@ -109,7 +109,7 @@ public sealed class QuestionResponseTests(QuaesturaApiFactory factory) : IClassF
         var question = new Question
         {
             CreatedAt = timestamp, UpdatedAt = timestamp.AddDays(1), Subject = 2, Grade = 3,
-            Level = 4, Type = 5, Width = 60, Height = 70, PicturePaths = "[\"questions/image.png\"]"
+            Level = 4, Type = 5, PicturePaths = "[\"questions/image.png\"]"
         };
         var tag = new Tag { Name = "example" };
         var knowledge = new Knowledge { Name = "example" };
@@ -125,7 +125,9 @@ public sealed class QuestionResponseTests(QuaesturaApiFactory factory) : IClassF
 
         var expected = new
         {
-            id = question.Id.ToString(), level = 4, type = 5, width = 60, height = 70, answerSpaceMm = 80,
+            id = question.Id.ToString(), level = 4, type = 5, answerSpaceMm = 80,
+            pictures = new[] { new { key = new Quaestura.Domain.Services.QuestionPicture("questions/image.png", 80).Key(0),
+                path = "/signed/image.png", printWidthMm = 80 } },
             picturePaths = new[] { "/signed/image.png" }, content = "text", correctAnswer = "answer", analysis = "",
             contentFormat = "plain", options = Array.Empty<string>(), sources = Array.Empty<string>(),
             userId = (string?)null, studentId = (string?)null, subject = 2, grade = 3,

@@ -177,10 +177,6 @@ namespace Quaestura.Database.Migrations
                         .HasColumnType("numeric")
                         .HasColumnName("answer_space_mm");
 
-                    b.Property<int>("Height")
-                        .HasColumnType("integer")
-                        .HasColumnName("height");
-
                     b.Property<int>("Level")
                         .HasColumnType("integer")
                         .HasColumnName("level");
@@ -211,10 +207,6 @@ namespace Quaestura.Database.Migrations
                         .HasMaxLength(36)
                         .HasColumnType("character varying(36)")
                         .HasColumnName("user_id");
-
-                    b.Property<int>("Width")
-                        .HasColumnType("integer")
-                        .HasColumnName("width");
 
                     b.HasKey("Id");
 

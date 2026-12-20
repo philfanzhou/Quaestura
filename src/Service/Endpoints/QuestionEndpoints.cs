@@ -26,6 +26,7 @@ namespace Quaestura.Service.Endpoints;
 
 public static class QuestionEndpoints
 {
+    public sealed record WidthEdit(string Key, decimal PrintWidthMm);
     public sealed record SpacingEdit(decimal? AnswerSpaceMm);
 
     public static WebApplication MapQuestionEndpoints(this WebApplication app)
@@ -36,6 +37,7 @@ public static class QuestionEndpoints
         group.MapGet("/{id:guid}", GetQuestion);
         group.MapPost("/batch-get", BatchGetQuestions);
         group.MapPost("/", UploadQuestion).DisableAntiforgery();
+        group.MapPut("/{id:guid}/picture-widths", SetPictureWidthsAsync);
         group.MapPut("/{id:guid}/answer-space", async (Guid id, SpacingEdit edit, QuaesturaDbContext db, CancellationToken ct) =>
         {
             if (edit.AnswerSpaceMm < 0) throw new ValidationException("Answer space cannot be negative");
@@ -49,6 +51,24 @@ public static class QuestionEndpoints
         group.MapDelete("/{id:guid}", DeleteQuestion);
 
         return app;
+    }
+
+    private static async Task<IResult> SetPictureWidthsAsync(
+        Guid id, [FromBody] WidthEdit[] edits, QuaesturaDbContext db, CancellationToken ct)
+    {
+        var question = await db.Questions.SingleOrDefaultAsync(q => q.Id == id, ct)
+            ?? throw new EntityNotFoundException("Question", id.ToString());
+        var pictures = QuestionPicture.Read(question.PicturePaths);
+        if (edits.Length == 0 || edits.Any(e => e == null))
+            throw new ValidationException("Picture widths are required.");
+        if (edits.Length != pictures.Length || edits.Where((e, i) => e.Key != pictures[i].Key(i)).Any())
+            return Results.Conflict(new { message = "Pictures changed. Reload the question." });
+
+        question.PicturePaths = QuestionPicture.Pack(pictures.Select(p => p.Path).ToList(),
+            edits.Select(e => e.PrintWidthMm).ToArray());
+        question.UpdatedAt = DateTimeOffset.UtcNow;
+        await db.SaveChangesAsync(ct);
+        return Results.Ok(new { success = true });
     }
 
     internal static async Task<IResult> SearchQuestions(
@@ -132,7 +152,7 @@ public static class QuestionEndpoints
             return new { id, question = q == null ? null : new
             {
                 q.Id, q.Subject, q.Grade, q.Type, q.Content, q.ContentFormat, q.Options,
-                q.PicturePaths, q.AnswerSpaceMm, q.UpdatedAt
+                q.PicturePaths, q.Pictures, q.AnswerSpaceMm, q.UpdatedAt
             }};
         }) });
     }
@@ -215,6 +235,7 @@ public static class QuestionEndpoints
 
         // Validate and read uploaded pictures
         var pictureFiles = form.Files.GetFiles("pictures");
+        QuestionPicture.ValidateWidths(questionPayload.PictureWidthsMm, pictureFiles.Count);
         if (questionId == null)
             QuestionPresentation.Validate(contentPayload?.ContentFormat, contentPayload?.Content,
                 contentPayload?.Options, contentPayload?.Sources, pictureFiles.Count);
@@ -249,8 +270,6 @@ public static class QuestionEndpoints
             {
                 Level = questionPayload.Level,
                 Type = questionPayload.Type,
-                Width = questionPayload.Width,
-                Height = questionPayload.Height,
                 AnswerSpaceMm = questionPayload.AnswerSpaceMm,
                 Grade = grade,
                 Subject = subject,
@@ -265,7 +284,7 @@ public static class QuestionEndpoints
                     if (pictureStreams.Count == 0) return null;
                     var paths = await ossService.UploadPicturesAsync(pictureStreams);
                     return paths.Count > 0 ? paths : null;
-                }, pictureStreams.Count == 0 ? null : pictureStreams.Count);
+                }, pictureStreams.Count == 0 ? null : pictureStreams.Count, questionPayload.PictureWidthsMm);
                 if (!updated)
                     throw new EntityNotFoundException("Question", questionPayload.Id!);
                 resultId = entity.Id.ToString();
@@ -276,7 +295,7 @@ public static class QuestionEndpoints
                     ? await ossService.UploadPicturesAsync(pictureStreams)
                     : new List<string>();
                 var (created, _) = await service.AddAsync(
-                    userId, entity, content, uploadedPaths, subject, grade);
+                    userId, entity, content, uploadedPaths, subject, grade, questionPayload.PictureWidthsMm);
                 resultId = created.Id.ToString();
             }
 
@@ -305,9 +324,7 @@ public static class QuestionEndpoints
         if (existing == null)
             throw new EntityNotFoundException("Question", id.ToString());
 
-        var picturePaths = string.IsNullOrEmpty(existing.Value.question.PicturePaths)
-            ? new List<string>()
-            : JsonSerializer.Deserialize<List<string>>(existing.Value.question.PicturePaths) ?? new List<string>();
+        var picturePaths = QuestionPicture.Read(existing.Value.question.PicturePaths).Select(p => p.Path).ToList();
 
         var deleted = await service.DeleteAsync(id);
         if (!deleted)
@@ -342,6 +359,9 @@ public static class QuestionEndpoints
         try
         {
             var urls = await ossService.GetPictureUrls(dto.PicturePaths.ToList());
+            if (urls.Count != dto.Pictures.Count) throw new InvalidDataException("Incomplete picture URL list.");
+            for (var i = 0; i < urls.Count; i++)
+                dto.Pictures[i] = dto.Pictures[i] with { Path = urls[i] };
             dto.PicturePaths.Clear();
             dto.PicturePaths.AddRange(urls);
         }

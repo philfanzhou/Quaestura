@@ -45,8 +45,7 @@ export interface Question {
   id: string
   level: number
   type: number
-  width: number
-  height: number
+  pictures: { key: string; path: string; printWidthMm: number }[]
   answerSpaceMm: number
   picturePaths: string[]
   content: string

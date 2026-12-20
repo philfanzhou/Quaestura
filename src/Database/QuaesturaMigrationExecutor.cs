@@ -67,7 +67,8 @@ public sealed class QuaesturaMigrationExecutor : IDatabaseMigrationExecutor
     /// <summary>The ordered migration contract this executor supports.</summary>
     internal static readonly IReadOnlyList<string> KnownMigrationIds =
         [InitialCreateMigrationId, AddTagsMigrationId, RemoveQuestionMistakeIdMigrationId, AddKnowledgeChangesMigrationId,
-         "20261203085857_AddQuestionPresentation", "20261218090000_AddAnswerSpace"];
+         "20261203085857_AddQuestionPresentation", "20261218090000_AddAnswerSpace",
+         "20261220010000_PicturePrintWidths"];
 
     /// <summary>Business tables created by <see cref="InitialCreateMigrationId"/>.</summary>
     internal static readonly IReadOnlyList<string> InitialTableNames =
@@ -330,9 +331,12 @@ public sealed class QuaesturaMigrationExecutor : IDatabaseMigrationExecutor
         if (applied.Contains(AddKnowledgeChangesMigrationId))
         {
             var previous = _context.GetService<IModelRuntimeInitializer>().Initialize(
-                applied.Contains("20261203085857_AddQuestionPresentation")
-                    ? new Migrations.AddQuestionPresentation().TargetModel
-                    : new Migrations.AddKnowledgeChanges().TargetModel);
+                applied[^1] switch
+                {
+                    "20261218090000_AddAnswerSpace" => new Migrations.AddAnswerSpace().TargetModel,
+                    "20261203085857_AddQuestionPresentation" => new Migrations.AddQuestionPresentation().TargetModel,
+                    _ => new Migrations.AddKnowledgeChanges().TargetModel
+                });
             var mismatch = ValidateTables(snapshot, BuildExpectedTables(previous, KnownTableNames), KnownTableNames);
             return mismatch == null
                 ? MigrationInspection.Of(MigrationObservationState.PendingMigration, "the previous catalog schema verifies")

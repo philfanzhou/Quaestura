@@ -2,6 +2,12 @@
 
 ## Database design
 
+### Picture size migration
+
+Back up the database and pause older catalog writers before applying PicturePrintWidths. The migration converts the path array in place, preserving order and repeated entries, with an initial print width of 80 mm per image. It removes the two question-level pixel columns. No object storage keys or image files change. Null and empty lists represent questions without pictures. The reader also accepts legacy string entries for older imports.
+
+Downgrade the database before restarting old binaries. The down migration preserves image paths in order and restores the required pixel columns with zeros. It discards print widths. Restore a pre-upgrade backup for exact historical pixel values.
+
 ### Database
 
 The service uses PostgreSQL (Npgsql provider) as its only database. `Program.cs` builds the connection string through `SharedPostgreSqlConnectionStringFactory.BuildOrFallback`: it first composes the production connection string from the Consul shared configuration (`PostgreSql:Host`/`Port`/`Username`/`Password` + `Database:Name`), and falls back to the local `ConnectionStrings:Default` when that is not possible.
@@ -49,9 +55,7 @@ Approval writes the decision and knowledge text in one transaction. The request 
 | `level` | INT | NOT NULL | Difficulty level |
 | `type` | INT | NOT NULL | Question type |
 | `answer_space_mm` | NUMERIC | NULL | Answer space in millimeters. Migration AddAnswerSpace initializes existing rows by type. Null reads use the type default. |
-| `width` | INT | NOT NULL | Image width |
-| `height` | INT | NOT NULL | Image height |
-| `picture_paths` | TEXT | NULL | Image path list (JSON array) |
+| `picture_paths` | TEXT | NULL | Ordered JSON array of objects with path (object key) and printWidthMm (decimal, 1–182). Height follows the image aspect ratio. |
 | `user_id` | VARCHAR(36) | NULL | Uploader ID |
 | `student_id` | VARCHAR(36) | NULL | Associated student ID |
 | `subject` | INT | NOT NULL | Subject |

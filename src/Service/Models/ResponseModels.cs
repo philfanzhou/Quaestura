@@ -1,5 +1,6 @@
 using System.Collections.Generic;
-using System.Text.Json;
+using System.Linq;
+using Quaestura.Domain.Services;
 using Quaestura.Database.Entity;
 
 namespace Quaestura.Service.Models;
@@ -14,9 +15,9 @@ public class QuestionResponse
     public string Id { get; set; } = string.Empty;
     public int Level { get; set; }
     public int Type { get; set; }
-    public int Width { get; set; }
+    public sealed record Picture(string Key, string Path, decimal PrintWidthMm);
+    public List<Picture> Pictures { get; } = new();
     public decimal AnswerSpaceMm { get; set; }
-    public int Height { get; set; }
     public List<string> PicturePaths { get; set; } = new();
     public string Content { get; set; } = string.Empty;
     public string ContentFormat { get; set; } = "plain";
@@ -38,8 +39,6 @@ public class QuestionResponse
             Id = entity.Id.ToString(),
             Level = entity.Level,
             Type = entity.Type,
-            Width = entity.Width,
-            Height = entity.Height,
             AnswerSpaceMm = entity.AnswerSpaceMm ?? Question.DefaultAnswerSpace(entity.Type),
             UserId = entity.UserId,
             StudentId = entity.StudentId,
@@ -55,11 +54,10 @@ public class QuestionResponse
             Analysis = content?.Analysis ?? string.Empty,
         };
 
-        if (!string.IsNullOrEmpty(entity.PicturePaths))
-        {
-            var paths = JsonSerializer.Deserialize<List<string>>(entity.PicturePaths) ?? new List<string>();
-            dto.PicturePaths.AddRange(paths);
-        }
+        var pictures = QuestionPicture.Read(entity.PicturePaths);
+        dto.Pictures.AddRange(pictures.Select((picture, i) =>
+            new Picture(picture.Key(i), picture.Path, picture.PrintWidthMm)));
+        dto.PicturePaths.AddRange(pictures.Select(p => p.Path));
 
         return dto;
     }

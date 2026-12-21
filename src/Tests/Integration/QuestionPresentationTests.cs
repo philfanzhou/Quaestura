@@ -75,7 +75,7 @@ public sealed class QuestionPresentationTests(QuaesturaApiFactory factory) : ICl
         replace.EnsureSuccessStatusCode();
         Assert.Equal(HttpStatusCode.Conflict, (await client.PutAsJsonAsync(endpoint, widths)).StatusCode);
         var replaced = (await client.GetFromJsonAsync<JsonElement>($"/admin/questions/{id}")).GetProperty("data");
-        Assert.Equal(80m, replaced.GetProperty("pictures")[1].GetProperty("printWidthMm").GetDecimal());
+        Assert.Equal(60m, replaced.GetProperty("pictures")[1].GetProperty("printWidthMm").GetDecimal());
 
         async Task<HttpResponseMessage> Send(Guid? questionId, object content, int pictureCount = 0, decimal[]? pictureWidthsMm = null)
         {

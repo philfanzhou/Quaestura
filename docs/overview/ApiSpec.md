@@ -231,7 +231,7 @@ An omitted, null, empty or whitespace-only `id` creates a question. Any other va
 }
 ```
 
-Supply optional `pictureWidthsMm` in multipart `question` JSON with one number per uploaded file, in upload order. The default for new or replacement files is 80 mm each. The valid range is 1–182 mm inclusive. Edits without new files preserve the stored pictures and widths. Omit the widths on such edits. The old question-level `width` and `height` fields have been retired.
+Supply optional `pictureWidthsMm` in multipart `question` JSON with one number per uploaded file, in upload order. The default for new or replacement files is 60 mm each. Legacy entries containing a path alone also use 60 mm. Existing numeric widths remain unchanged. The valid range is 1–182 mm inclusive. Edits without new files preserve the stored pictures and widths. Omit the widths on such edits. The old question-level `width` and `height` fields have been retired.
 
 The example uses five multipart pictures in upload order. In a rich stem or any option,
 `[[image:1]]` refers to the first picture of this question. The same index addresses
@@ -998,7 +998,15 @@ requires explicit enabling, the default CSRF header, and the fixed landing
 
 Question responses include answerSpaceMm in millimeters. Creation defaults to 5 for types 1–3, 10 for type 4, 40 for calculation (6), and 80 for type 5 or unknown. A supplied nonnegative value overrides the default. Ordinary edits omitting it preserve the setting. PUT /admin/questions/{id}/answer-space takes {"answerSpaceMm":0} or null for the type default. The same controls appear in question detail.
 
-POST /internal/v1/worksheet-catalog/questions/printable uses the reader key and batch-get request shape. It returns ordered id/question pairs with printable fields, spacing and updatedAt, excluding answers, explanations and uploader information. Missing IDs have null questions. Per-paper overrides stay with Homework.
+POST /internal/v1/worksheet-catalog/questions/printable uses the reader key and batch-get request shape. It returns ordered id/question pairs with printable fields, spacing, updatedAt and an opaque 64-bit integer `layoutRevision` that preserves the full update timestamp. Missing IDs have null questions. Answers, explanations and uploader information are excluded.
+
+### Published re-practice layout
+
+POST `/internal/v1/worksheet-catalog/questions/print-layout` accepts an array of 1–20 distinct question edits from Exercita after publication. Configure the same dedicated secret of at least 32 characters as `WorksheetCatalog:LayoutKey` here and `Repractice:CatalogLayoutKey` in Exercita. Send it in `X-Worksheet-Layout` on the internal network. A missing key or one shared with the reader disables writes. Deploy this endpoint before enabling the caller. The existing storage needs no migration. Drain pending caller retries before rollback.
+
+Each edit requires `id` and the integer `layoutRevision` from the printable read. Provide a nonnegative `answerSpaceMm` (zero is valid), a sparse `pictureWidthsMm` map of current picture keys to 1–182 mm widths, or both. Omitted or null fields preserve their values. The endpoint rejects unknown fields and invalid ranges. It preserves stored image paths, order, image bytes and all question content. Only actual differences advance the question timestamp.
+
+The response includes `success` and `skipped` (IDs missing, at a different revision or with mismatched picture keys). Skips apply to the whole question and do not block other questions. Replaying a delivered edit cannot overwrite a later revision.
 
 ### Per-picture print width
 

@@ -126,8 +126,8 @@ public sealed class QuestionResponseTests(QuaesturaApiFactory factory) : IClassF
         var expected = new
         {
             id = question.Id.ToString(), level = 4, type = 5, answerSpaceMm = 80,
-            pictures = new[] { new { key = new Quaestura.Domain.Services.QuestionPicture("questions/image.png", 80).Key(0),
-                path = "/signed/image.png", printWidthMm = 80 } },
+            pictures = new[] { new { key = new Quaestura.Domain.Services.QuestionPicture("questions/image.png", 60).Key(0),
+                path = "/signed/image.png", printWidthMm = 60 } },
             picturePaths = new[] { "/signed/image.png" }, content = "text", correctAnswer = "answer", analysis = "",
             contentFormat = "plain", options = Array.Empty<string>(), sources = Array.Empty<string>(),
             userId = (string?)null, studentId = (string?)null, subject = 2, grade = 3,

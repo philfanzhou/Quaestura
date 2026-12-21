@@ -9,7 +9,7 @@ namespace Quaestura.Domain.Services;
 
 public sealed record QuestionPicture(string Path, decimal PrintWidthMm)
 {
-    public const decimal DefaultWidthMm = 80m;
+    public const decimal DefaultWidthMm = 60m;
 
     // Use the stored path, never a short-lived download URL. Include the slot to
     // distinguish duplicate paths and invalidate stale edits on replacement.

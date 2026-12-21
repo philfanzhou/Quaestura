@@ -143,6 +143,7 @@ public static class QuestionEndpoints
         if (request.Ids is not { Count: >= 1 and <= 100 })
             throw new ValidationException("Provide between 1 and 100 question IDs");
         var rows = await service.GetByIdsAsync(request.Ids.Distinct().ToList());
+        var revisions = rows.ToDictionary(x => x.Question.Id, x => x.Question.UpdatedAt.UtcTicks);
         var data = rows.ToDictionary(x => x.Question.Id, x => QuestionResponse.From(x.Question, x.Content));
         foreach (var question in data.Values)
             await ResolvePictureUrlsAsync(ossService, question);
@@ -152,7 +153,7 @@ public static class QuestionEndpoints
             return new { id, question = q == null ? null : new
             {
                 q.Id, q.Subject, q.Grade, q.Type, q.Content, q.ContentFormat, q.Options,
-                q.PicturePaths, q.Pictures, q.AnswerSpaceMm, q.UpdatedAt
+                q.PicturePaths, q.Pictures, q.AnswerSpaceMm, q.UpdatedAt, layoutRevision = revisions[id]
             }};
         }) });
     }

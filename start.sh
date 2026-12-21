@@ -36,6 +36,7 @@ docker run -d \
   -p "${Port}:5007" \
   -e TZ=Asia/Shanghai \
   -e WorksheetCatalog__ReaderKey \
+  -e WorksheetCatalog__LayoutKey \
   -e CONSUL_HTTP_ADDR="${CONSUL_HTTP_ADDR}" \
   -e CONSUL_TOKEN="${CONSUL_TOKEN}" \
   -e Database__Name="${DB_NAME}" \

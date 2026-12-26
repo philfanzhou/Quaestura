@@ -25,7 +25,7 @@ public class QuestionServiceAdditionalTests : TestBase
         byte[] bytes = [0xff, 0xd8, 0xff, 0];
         using var input = new MemoryStream(bytes);
         FormFile FilePart(int size) => new(input, 0, size, "pictures", "photo.jpg")
-            { Headers = new HeaderDictionary(), ContentType = "image/jpeg" };
+        { Headers = new HeaderDictionary(), ContentType = "image/jpeg" };
         var image = await ImageValidationHelper.ReadAndValidateAsync(FilePart(bytes.Length), default);
         Assert.Equal(bytes, image.Bytes);
         await Assert.ThrowsAsync<InvalidOperationException>(() =>

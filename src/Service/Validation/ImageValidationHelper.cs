@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.Http;
 namespace Quaestura.Service.Validation;
 
 /// <summary>
-/// Image upload validation: file size limit + magic number check.
+/// Image upload validation and canonical object type selection.
 /// Throws <see cref="InvalidOperationException"/> with English message; the ServiceMantle
 /// Problem Details conditional mapping for <see cref="InvalidOperationException"/> maps it to
 /// HTTP 400 + errorCode <c>quaestura.validation_invalid_image</c> (with the original
@@ -34,7 +34,7 @@ public static class ImageValidationHelper
     /// <summary>
     /// Validate a single uploaded file. Reads bytes from the IFormFile stream.
     /// </summary>
-    public static byte[] ReadAndValidate(IFormFile file)
+    public static (byte[] Bytes, string Extension, string ContentType) ReadAndValidate(IFormFile file)
     {
         if (file == null || file.Length == 0)
         {
@@ -51,22 +51,17 @@ public static class ImageValidationHelper
         file.CopyTo(ms);
         var bytes = ms.ToArray();
 
-        if (!IsValidImageMagicNumber(bytes))
-        {
-            throw new InvalidOperationException(
-                "Image format not supported, only JPEG, PNG, GIF, WebP, BMP are allowed");
-        }
+        if (Path.GetExtension(file.FileName).Equals(".svg", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(file.ContentType.Split(';')[0].Trim(), "image/svg+xml", StringComparison.OrdinalIgnoreCase))
+            return (SvgDiagram.Normalize(bytes), ".svg", "image/svg+xml");
 
-        return bytes;
-    }
-
-    private static bool IsValidImageMagicNumber(byte[] data)
-    {
-        foreach (var magic in ImageMagicNumbers)
+        foreach (var (magic, kind) in ImageMagicNumbers)
         {
-            if (MatchesMagicNumber(data, magic.Key)) return true;
+            if (!MatchesMagicNumber(bytes, magic)) continue;
+            var type = kind.ToLowerInvariant();
+            return (bytes, kind == "JPEG" ? ".jpg" : "." + type, "image/" + type);
         }
-        return false;
+        throw new InvalidOperationException("Image format not supported. Use JPEG, PNG, GIF, WebP, BMP or a supported SVG diagram.");
     }
 
     private static bool MatchesMagicNumber(byte[] data, byte[] magic)

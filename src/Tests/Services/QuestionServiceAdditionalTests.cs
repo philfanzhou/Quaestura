@@ -5,6 +5,8 @@ using System.Threading.Tasks;
 using Quaestura.Database.Entity;
 using Quaestura.Domain.Services;
 using Xunit;
+using Microsoft.AspNetCore.Http;
+using Quaestura.Service.Validation;
 
 namespace Quaestura.Tests.Services;
 
@@ -15,6 +17,21 @@ public class QuestionServiceAdditionalTests : TestBase
     public QuestionServiceAdditionalTests()
     {
         _questionService = new QuestionService(_dbContext);
+    }
+
+    [Fact]
+    public async Task ImageReadIsBoundedAndCancellableAsync()
+    {
+        byte[] bytes = [0xff, 0xd8, 0xff, 0];
+        using var input = new MemoryStream(bytes);
+        FormFile FilePart(int size) => new(input, 0, size, "pictures", "photo.jpg")
+        { Headers = new HeaderDictionary(), ContentType = "image/jpeg" };
+        var image = await ImageValidationHelper.ReadAndValidateAsync(FilePart(bytes.Length), default);
+        Assert.Equal(bytes, image.Bytes);
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            ImageValidationHelper.ReadAndValidateAsync(FilePart(bytes.Length + 1), default));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            ImageValidationHelper.ReadAndValidateAsync(FilePart(bytes.Length), new(true)));
     }
 
     [Fact]

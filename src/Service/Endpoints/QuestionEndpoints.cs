@@ -53,10 +53,16 @@ public static class QuestionEndpoints
         return app;
     }
 
-    private static async Task<IResult> SetPictureWidthsAsync(
+    public static async Task<IResult> SetPictureWidthsAsync(
         Guid id, [FromBody] WidthEdit[] edits, QuaesturaDbContext db, CancellationToken ct)
     {
-        var question = await db.Questions.SingleOrDefaultAsync(q => q.Id == id, ct)
+        // Serialize the key check and the width-only update with image replacement.
+        await using var transaction = db.Database.IsNpgsql() && db.Database.CurrentTransaction == null
+            ? await db.Database.BeginTransactionAsync(ct) : null;
+        var query = db.Database.IsNpgsql()
+            ? db.Questions.FromSql($"SELECT * FROM question WHERE id = {id} FOR UPDATE")
+            : db.Questions.Where(q => q.Id == id);
+        var question = await query.SingleOrDefaultAsync(ct)
             ?? throw new EntityNotFoundException("Question", id.ToString());
         var pictures = QuestionPicture.Read(question.PicturePaths);
         if (edits.Length == 0 || edits.Any(e => e == null))
@@ -68,6 +74,7 @@ public static class QuestionEndpoints
             edits.Select(e => e.PrintWidthMm).ToArray());
         question.UpdatedAt = DateTimeOffset.UtcNow;
         await db.SaveChangesAsync(ct);
+        if (transaction != null) await transaction.CommitAsync(ct);
         return Results.Ok(new { success = true });
     }
 
@@ -172,7 +179,7 @@ public static class QuestionEndpoints
         if (!request.HasFormContentType)
             throw new ValidationException("Request must be multipart/form-data");
 
-        var form = await request.ReadFormAsync();
+        var form = await request.ReadFormAsync(request.HttpContext.RequestAborted);
 
         if (!form.TryGetValue("question", out var questionJson) || string.IsNullOrWhiteSpace(questionJson))
             throw new ValidationException("question is required");
@@ -246,7 +253,7 @@ public static class QuestionEndpoints
         {
             foreach (var file in pictureFiles)
             {
-                var image = ImageValidationHelper.ReadAndValidate(file);
+                var image = await ImageValidationHelper.ReadAndValidateAsync(file, request.HttpContext.RequestAborted);
                 var safeFileName = $"q_{Guid.NewGuid():N}{image.Extension}";
                 pictureStreams.Add((new MemoryStream(image.Bytes), safeFileName, image.ContentType));
             }
@@ -317,15 +324,8 @@ public static class QuestionEndpoints
     {
         var logger = loggerFactory.CreateLogger("QuestionEndpoints");
 
-        var existing = await service.GetAsync(id);
-        if (existing == null)
-            throw new EntityNotFoundException("Question", id.ToString());
-
-        var picturePaths = QuestionPicture.Read(existing.Value.question.PicturePaths).Select(p => p.Path).ToList();
-
-        var deleted = await service.DeleteAsync(id);
-        if (!deleted)
-            throw new DomainException("Delete failed", "QUAESTURA_QUESTION_DELETE_FAILED", System.Net.HttpStatusCode.InternalServerError);
+        var picturePaths = await service.DeleteWithPicturesAsync(id)
+            ?? throw new EntityNotFoundException("Question", id.ToString());
 
         // Await OSS deletion so failures are surfaced
         if (picturePaths.Count > 0)

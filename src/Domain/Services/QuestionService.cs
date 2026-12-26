@@ -18,6 +18,7 @@ public interface IQuestionService
     Task<bool> UpdateWithPicturesAsync(Question entity, QuestionContent? content, Func<Task<List<string>?>> getPicturePaths, int? replacementCount = null, decimal[]? widths = null);
     Task<List<QuestionWithContent>> GetByIdsAsync(List<Guid> ids);
     Task<bool> DeleteAsync(Guid id);
+    Task<List<string>?> DeleteWithPicturesAsync(Guid id);
 }
 
 public class QuestionService : IQuestionService
@@ -192,31 +193,30 @@ public class QuestionService : IQuestionService
 
     public async Task<List<QuestionWithContent>> GetByIdsAsync(List<Guid> ids)
     {
-        var questions = await _dbContext.Questions
-            .Where(q => ids.Contains(q.Id))
-            .ToListAsync();
-
-        var contents = await _dbContext.QuestionContents
-            .Where(c => ids.Contains(c.QuestionId))
-            .ToListAsync();
-
-        return questions.Select(q => new QuestionWithContent
-        {
-            Question = q,
-            Content = contents.FirstOrDefault(c => c.QuestionId == q.Id)
-        }).ToList();
+        if (ids.Count == 0) return [];
+        return await (from question in _dbContext.Questions.AsNoTracking()
+                      where ids.Contains(question.Id)
+                      join detail in _dbContext.QuestionContents.AsNoTracking()
+                          on question.Id equals detail.QuestionId into details
+                      from detail in details.DefaultIfEmpty()
+                      select new QuestionWithContent { Question = question, Content = detail }).ToListAsync();
     }
 
-    public Task<bool> DeleteAsync(Guid id) =>
-        KnowledgeReferences.ChangeAsync(_dbContext, id, null, async () =>
-        {
-            var question = await _dbContext.Questions.SingleOrDefaultAsync(q => q.Id == id);
-            if (question == null) return false;
+    public async Task<bool> DeleteAsync(Guid id) => await DeleteWithPicturesAsync(id) != null;
 
+    public Task<List<string>?> DeleteWithPicturesAsync(Guid id) =>
+        KnowledgeReferences.ChangeAsync<List<string>?>(_dbContext, id, null, async () =>
+        {
+            // Read the committed paths only after taking the same lock as replacement.
+            var tracked = _dbContext.Questions.Local.FirstOrDefault(q => q.Id == id);
+            if (tracked != null) await _dbContext.Entry(tracked).ReloadAsync();
+            var question = await _dbContext.Questions.FindAsync(id);
+            if (question == null) return null;
+            var paths = QuestionPicture.Read(question.PicturePaths).Select(p => p.Path).ToList();
             await KnowledgeReferences.RemoveBindingsAsync(_dbContext, id);
             _dbContext.Questions.Remove(question);
             await _dbContext.SaveChangesAsync();
-            return true;
+            return paths;
         });
 }
 

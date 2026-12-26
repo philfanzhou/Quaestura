@@ -89,7 +89,7 @@ public class QuestionKnowledgeService : IQuestionKnowledgeService
     }
 
     public Task<bool> RemoveAllBindingsAsync(Guid questionId) =>
-        KnowledgeReferences.ChangeAsync(_dbContext, questionId, null, async () =>
+        KnowledgeReferences.ChangeAsync(_dbContext, questionId, [], async () =>
         {
             await KnowledgeReferences.RemoveBindingsAsync(_dbContext, questionId);
             await _dbContext.SaveChangesAsync();

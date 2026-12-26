@@ -133,6 +133,12 @@ and `CommandTimeoutSeconds`. Explicit settings override connection string values
 With shared PostgreSQL settings, only pool, timeout and application name settings
 carry over from the fallback. Invalid pool settings fail startup.
 
+Each service process can retain up to eight idle EF Core contexts for reuse.
+This limit controls cached context instances only. In-flight requests can use
+additional contexts. Physical sessions remain subject to the Npgsql budget above.
+The context contains no per-user state. If adding tenant or request-specific fields,
+reset them between leases or remove pooling before rollout.
+
 ### 2.2 Object storage
 
 The upload writer streams signed requests to the internal endpoint using the AWS S3
@@ -151,6 +157,15 @@ After multipart parsing, each instance admits at most half of its configured dat
 Concurrent picture replacements of the same question wait before opening a transaction.
 The database row lock still protects writes across replicas. Multipart buffering and unrelated
 clients consume additional resources. Budget PostgreSQL sessions across all pools and replicas.
+
+Use the `Quaestura.Pictures` .NET meter to distinguish contention from object writes.
+The `quaestura.picture.wait` histogram measures time to admission for successful
+acquisitions, including same-question serialization. The
+`quaestura.picture.storage_write` histogram measures the storage call for a whole
+batch, including failures. Both use milliseconds without key or user labels.
+Compare them with connection checkout latency and host CPU before changing pool
+size. A slow storage call can extend a transaction on the edit path. Rolling back
+the image removes the meters and context reuse without a database migration.
 
 New question uploads use unique `qv2_` filenames under `questions/`. After a replacement commits,
 the API attempts to delete superseded objects created by this convention. It leaves historical

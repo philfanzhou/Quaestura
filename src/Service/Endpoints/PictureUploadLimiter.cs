@@ -1,4 +1,6 @@
 using System;
+using System.Diagnostics;
+using System.Diagnostics.Metrics;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -7,6 +9,10 @@ namespace Quaestura.Service.Endpoints;
 /// <summary>Process-local backpressure for uploads. Database locks remain authoritative across replicas.</summary>
 public sealed class PictureUploadLimiter
 {
+    private static readonly Meter Meter = new("Quaestura.Pictures");
+    private static readonly Histogram<double> Admission = Meter.CreateHistogram<double>("quaestura.picture.wait", "ms");
+    private static readonly Histogram<double> Upload = Meter.CreateHistogram<double>("quaestura.picture.storage_write", "ms");
+
     private readonly SemaphoreSlim _capacity;
     private readonly SemaphoreSlim[] _edits = new SemaphoreSlim[128];
 
@@ -21,11 +27,13 @@ public sealed class PictureUploadLimiter
 
     public async Task<IDisposable> EnterAsync(Guid? questionId, CancellationToken ct)
     {
+        var start = Stopwatch.GetTimestamp();
         var edit = questionId is Guid id ? _edits[(uint)id.GetHashCode() % _edits.Length] : null;
         if (edit != null) await edit.WaitAsync(ct);
         try
         {
             await _capacity.WaitAsync(ct);
+            Record(Admission, start);
             return new Lease(_capacity, edit);
         }
         catch
@@ -33,6 +41,20 @@ public sealed class PictureUploadLimiter
             edit?.Release();
             throw;
         }
+    }
+
+    internal static async Task<T> MeasureStorageAsync<T>(Func<Task<T>> write)
+    {
+        var start = Stopwatch.GetTimestamp();
+        try { return await write(); }
+        finally { Record(Upload, start); }
+    }
+
+    private static void Record(Histogram<double> metric, long start)
+    {
+        // A failing in-process listener must never leak a slot or turn a successful PUT into a failed edit.
+        try { metric.Record(Stopwatch.GetElapsedTime(start).TotalMilliseconds); }
+        catch (Exception) { }
     }
 
     private sealed class Lease(SemaphoreSlim capacity, SemaphoreSlim? edit) : IDisposable

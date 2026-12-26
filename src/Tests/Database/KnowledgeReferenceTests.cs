@@ -12,6 +12,47 @@ namespace Quaestura.Tests.Database;
 [Collection(MigrationIntegrationCollection.Name)]
 public sealed class KnowledgeReferenceTests(PostgreSqlMigrationFixture fixture)
 {
+    [Fact]
+    public async Task FreshReadAndEditUseOneSnapshotWithOptionalContent()
+    {
+        var database = await fixture.CreateDatabaseAsync();
+        try
+        {
+            await using var setup = fixture.CreateContext(database);
+            await setup.Database.MigrateAsync();
+            var question = new Question { Subject = 2, Grade = 7, Level = 1, Type = 1 };
+            await new QuestionService(setup).AddAsync("reader", question,
+                new QuestionContent { Content = "Original", CorrectAnswer = "A" }, [], 2, 7);
+            var commands = 0;
+            var options = new DbContextOptionsBuilder<QuaesturaDbContext>()
+                .UseNpgsql(fixture.GetConnectionString(database))
+                .LogTo(_ => commands++, [Microsoft.EntityFrameworkCore.Diagnostics.RelationalEventId.CommandExecuted])
+                .Options;
+            await using var context = new QuaesturaDbContext(options);
+            var service = new QuestionService(context);
+            var result = await service.GetAsync(question.Id);
+            Assert.Equal("Original", result?.content?.Content);
+            Assert.Equal(1, commands);
+
+            context.ChangeTracker.Clear();
+            commands = 0;
+            var edit = await service.UpdateWithPicturesAsync(question,
+                new QuestionContent { Content = "Updated" }, () => Task.FromResult<List<string>?>(null));
+            Assert.True(edit.Updated);
+            // Question lock, snapshot, and one batched write.
+            Assert.InRange(commands, 2, 3);
+            context.ChangeTracker.Clear();
+            var updated = await service.GetAsync(question.Id);
+            Assert.Equal("Updated", updated?.content?.Content);
+            Assert.Equal("A", updated?.content?.CorrectAnswer);
+            context.ChangeTracker.Clear();
+            commands = 0;
+            Assert.True(await service.DeleteAsync(question.Id));
+            Assert.InRange(commands, 3, 4);
+        }
+        finally { await fixture.DropDatabaseAsync(database); }
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

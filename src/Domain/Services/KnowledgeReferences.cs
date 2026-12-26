@@ -22,7 +22,7 @@ internal static class KnowledgeReferences
     }
 
     public static async Task<T> ChangeAsync<T>(QuaesturaDbContext db, Guid questionId,
-        Guid[]? knowledgeIds, Func<Task<T>> change)
+        Guid[] knowledgeIds, Func<Task<T>> change)
     {
         if (!db.Database.IsNpgsql()) return await change();
 
@@ -34,15 +34,18 @@ internal static class KnowledgeReferences
         // lock those points in the same order before checking for remaining references.
         await db.Database.ExecuteSqlInterpolatedAsync(
             $"SELECT id FROM question WHERE id = {questionId} FOR UPDATE");
-        knowledgeIds ??= await db.QuestionKnowledges.Where(r => r.QuestionId == questionId)
-            .Select(r => r.KnowledgeId).ToArrayAsync();
-        if (knowledgeIds.Length > 0)
-            await db.Database.ExecuteSqlInterpolatedAsync(
-                $"SELECT id FROM knowledge WHERE id = ANY({knowledgeIds}) ORDER BY id FOR UPDATE");
+        await LockPointsAsync(db, knowledgeIds);
 
         var result = await change();
         if (transaction != null) await transaction.CommitAsync();
         return result;
+    }
+
+    private static async Task LockPointsAsync(QuaesturaDbContext db, Guid[] ids)
+    {
+        if (ids.Length > 0 && db.Database.IsNpgsql())
+            await db.Database.ExecuteSqlInterpolatedAsync(
+                $"SELECT id FROM knowledge WHERE id = ANY({ids}) ORDER BY id FOR UPDATE");
     }
 
     public static async Task RemoveBindingsAsync(QuaesturaDbContext db, Guid questionId)
@@ -51,6 +54,9 @@ internal static class KnowledgeReferences
         if (relations.Count == 0) return;
 
         var ids = relations.Select(r => r.KnowledgeId).ToArray();
+        // ChangeAsync already holds the question lock. Reuse the bindings read for
+        // deletion and keep the ordered point locks before checking other references.
+        await LockPointsAsync(db, ids);
         var unused = await db.Knowledges.Where(k => ids.Contains(k.Id)
             && !k.QuestionKnowledges.Any(r => r.QuestionId != questionId)).ToListAsync();
         foreach (var knowledge in unused) SetReferenced(db, knowledge, false);

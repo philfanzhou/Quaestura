@@ -299,7 +299,7 @@ public static class QuestionEndpoints
             var updated = await service.UpdateWithPicturesAsync(entity, content, async () =>
             {
                 if (pictures.Count == 0) return null;
-                var paths = await ossService.UploadPicturesAsync(OpenPictures());
+                var paths = await PictureUploadLimiter.MeasureStorageAsync(() => ossService.UploadPicturesAsync(OpenPictures()));
                 return paths.Count > 0 ? paths : null;
             }, pictures.Count == 0 ? null : pictures.Count, questionPayload.PictureWidthsMm);
             if (!updated.Updated)
@@ -326,7 +326,7 @@ public static class QuestionEndpoints
         else
         {
             var uploadedPaths = pictures.Count > 0
-                ? await ossService.UploadPicturesAsync(OpenPictures())
+                ? await PictureUploadLimiter.MeasureStorageAsync(() => ossService.UploadPicturesAsync(OpenPictures()))
                 : new List<string>();
             var (created, _) = await service.AddAsync(
                 userId, entity, content, uploadedPaths, subject, grade, questionPayload.PictureWidthsMm);

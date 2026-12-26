@@ -64,12 +64,24 @@ public class QuestionService : IQuestionService
 
     public async Task<(Question question, QuestionContent? content)?> GetAsync(Guid id)
     {
-        var question = await _dbContext.Questions.FindAsync(id);
-        if (question == null) return null;
+        // FindAsync can also resolve pending, unsaved entities in a reused unit of work.
+        if (_dbContext.Questions.Local.FindEntry(id) != null ||
+            _dbContext.QuestionContents.Local.FindEntry(id) != null)
+        {
+            var tracked = await _dbContext.Questions.FindAsync(id);
+            return tracked == null ? null : (tracked, await _dbContext.QuestionContents.FindAsync(id));
+        }
 
-        var content = await _dbContext.QuestionContents.FindAsync(id);
-        return (question, content);
+        var row = await WithContent(id).SingleOrDefaultAsync();
+        return row == null ? null : (row.Question, row.Content);
     }
+
+    private IQueryable<QuestionWithContent> WithContent(Guid id) =>
+        from question in _dbContext.Questions
+        where question.Id == id
+        join detail in _dbContext.QuestionContents on question.Id equals detail.QuestionId into details
+        from detail in details.DefaultIfEmpty()
+        select new QuestionWithContent { Question = question, Content = detail };
 
     public async Task<QuestionEditResult> UpdateWithPicturesAsync(Question entity, QuestionContent? content,
         Func<Task<List<string>?>> getPicturePaths, int? replacementCount = null, decimal[]? widths = null)
@@ -85,12 +97,7 @@ public class QuestionService : IQuestionService
     {
         // Compare the edit to persisted values under the question lock, even when the caller
         // has already modified the entities tracked by this context.
-        var stored = await (
-            from question in _dbContext.Questions.AsNoTracking()
-            where question.Id == entity.Id
-            join detail in _dbContext.QuestionContents.AsNoTracking() on question.Id equals detail.QuestionId into details
-            from detail in details.DefaultIfEmpty()
-            select new { Question = question, Stem = detail == null ? null : detail.Content }).SingleOrDefaultAsync();
+        var stored = await WithContent(entity.Id).AsNoTracking().SingleOrDefaultAsync();
         if (stored == null) return new(false, []);
         if (stored.Question.Subject != entity.Subject || stored.Question.Grade != entity.Grade)
         {
@@ -115,7 +122,9 @@ public class QuestionService : IQuestionService
 
         var originalPaths = stored.Question.PicturePaths;
         var existing = _dbContext.Questions.Local.FirstOrDefault(q => q.Id == entity.Id) ?? _dbContext.Attach(stored.Question).Entity;
-        var existingContent = await _dbContext.QuestionContents.FindAsync(entity.Id);
+        var existingContent = _dbContext.QuestionContents.Local.FindEntry(entity.Id)?.Entity;
+        if (existingContent == null && stored.Content != null)
+            existingContent = _dbContext.Attach(stored.Content).Entity;
         var stem = content?.Content ?? existingContent?.Content;
         var paths = existing.PicturePaths;
         var format = content?.ContentFormat ?? existingContent?.ContentFormat;
@@ -136,7 +145,7 @@ public class QuestionService : IQuestionService
             await DiscardEditAsync(existing, existingContent);
             throw;
         }
-        if (!HasContent(stem, paths) && HasContent(stored.Stem, stored.Question.PicturePaths))
+        if (!HasContent(stem, paths) && HasContent(stored.Content?.Content, stored.Question.PicturePaths))
         {
             await DiscardEditAsync(existing, existingContent);
             throw new EmptyQuestionEdit();
@@ -220,7 +229,7 @@ public class QuestionService : IQuestionService
     public async Task<bool> DeleteAsync(Guid id) => await DeleteWithPicturesAsync(id) != null;
 
     public Task<List<string>?> DeleteWithPicturesAsync(Guid id) =>
-        KnowledgeReferences.ChangeAsync<List<string>?>(_dbContext, id, null, async () =>
+        KnowledgeReferences.ChangeAsync<List<string>?>(_dbContext, id, [], async () =>
         {
             // Read the committed paths only after taking the same lock as replacement.
             var tracked = _dbContext.Questions.Local.FirstOrDefault(q => q.Id == id);

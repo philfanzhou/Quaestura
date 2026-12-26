@@ -51,10 +51,10 @@ const int httpPort = 5007;
 var connectionString = SharedPostgreSqlConnectionStringFactory.BuildOrFallback(
     builder.Configuration,
     builder.Configuration.GetConnectionString("Default"));
-builder.Services.AddDbContext<QuaesturaDbContext>(options =>
-{
-    options.UseNpgsql(connectionString);
-});
+// Reuse EF metadata and change-tracking infrastructure across short requests.
+// This bounds retained contexts only. Npgsql controls physical connections.
+builder.Services.AddDbContextPool<QuaesturaDbContext>(
+    options => options.UseNpgsql(connectionString), poolSize: 8);
 
 var ossOptions = config.GetSection("Oss").Get<OssOptions>() ?? new OssOptions();
 builder.Services.AddSingleton<IOssService>(_ => new S3OssService(ossOptions));

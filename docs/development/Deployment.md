@@ -508,3 +508,9 @@ minima in decimal without leading zeros (up to nine digits). Set both together.
 Confirm pooling is enabled and inspect the effective settings at startup and in
 `pg_stat_activity`. Unset these variables and recreate the container with its
 previous configuration to roll back.
+
+The script also passes through the optional `Database__Pool__IdleLifetimeSeconds`
+and `Database__Pool__PruningIntervalSeconds`. Use positive decimal integers up
+to nine digits. Configure them together, for example 60 and 5. The idle lifetime
+must cover the pruning interval. Verify session counts and connection checkout
+latency after a burst. Restore the previous settings to roll back.

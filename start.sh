@@ -21,6 +21,20 @@ fi
 if [[ -n ${Database__ApplicationName:-} ]]; then
   pool_args+=(-e Database__ApplicationName)
 fi
+for key in Database__Pool__IdleLifetimeSeconds Database__Pool__PruningIntervalSeconds; do
+  if [[ -v $key ]]; then
+    if [[ ! ${!key} =~ ^[1-9][0-9]{0,8}$ ]]; then
+      echo "$key must be a positive integer in seconds." >&2
+      exit 2
+    fi
+    pool_args+=(-e "$key")
+  fi
+done
+if [[ -v Database__Pool__IdleLifetimeSeconds && -v Database__Pool__PruningIntervalSeconds ]] &&
+   (( Database__Pool__IdleLifetimeSeconds < Database__Pool__PruningIntervalSeconds )); then
+  echo "Database pool idle lifetime must cover the pruning interval." >&2
+  exit 2
+fi
 
 SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
 # Set IMAGE_REPO=ghcr.io/philfanzhou/quaestura to run a published release instead of a local build.

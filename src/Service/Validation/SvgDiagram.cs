@@ -34,6 +34,7 @@ internal static class SvgDiagram
             foreach (var node in root.DescendantsAndSelf())
             {
                 Require(!node.Ancestors().Skip(16).Any() && node.Name.Namespace == Svg);
+                Require(node == root || node.Attribute("data-heights-mm") == null);
                 Require(node.Name.LocalName is "svg" or "title" or "desc" or "g" or "path" or "circle" or
                     "rect" or "line" or "ellipse" or "polyline" or "polygon" or "text" or "tspan" or "style");
                 foreach (var attribute in node.Attributes())
@@ -60,7 +61,10 @@ internal static class SvgDiagram
     {
         Require(layers.Length == Widths.Length && heights.Length == Widths.Length);
         Require(root.Elements().All(e => e.Name.LocalName is "svg" or "style" or "title" or "desc"));
-        Require(root.Attribute("class") == null && root.Descendants().All(e =>
+        // Printing extracts a single layer. Do not inherit appearance from a discarded ancestor.
+        Require(root.Attributes().All(a => a.Name.LocalName is "xmlns" or "viewBox" or "preserveAspectRatio"
+            or "data-heights-mm" or "role" or "id" or "aria-labelledby"));
+        Require(root.Descendants().All(e =>
             e.Attribute("class") == null || e.Name == Svg + "svg"));
         var css = new StringBuilder(".size{display:none}.w40{display:inline}");
         for (var i = 0; i < Widths.Length; i++)

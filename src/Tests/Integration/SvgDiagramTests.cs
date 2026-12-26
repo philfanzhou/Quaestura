@@ -62,6 +62,8 @@ public sealed class SvgDiagramTests(QuaesturaApiFactory factory) : IClassFixture
             Header + "><foreignObject/></svg>", Header + "><image href='file'/></svg>",
             Header + "><path fill='url(#x)'/></svg>", Header + "><g xmlns='urn:other'/></svg>",
             Diagram().Replace("w60", "w50"), Diagram().Replace("20 25", "20 26"),
+            Diagram().Replace(Header, Header + " stroke='black'"),
+            Diagram().Replace("<circle", "<circle data-heights-mm='10'"),
             Diagram().Replace("><svg class", "><style>@import 'a';</style><svg class"),
             Diagram().Replace(Shape, "<tspan style='display:none'/>"),
             "<svg", new string('x', 512 * 1024 + 1)

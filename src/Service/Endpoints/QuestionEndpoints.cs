@@ -246,13 +246,9 @@ public static class QuestionEndpoints
         {
             foreach (var file in pictureFiles)
             {
-                var bytes = ImageValidationHelper.ReadAndValidate(file);
-
-                var stream = new MemoryStream(bytes);
-                var ext = Path.GetExtension(file.FileName);
-                if (string.IsNullOrEmpty(ext)) ext = ".jpg";
-                var safeFileName = $"q_{Guid.NewGuid():N}{ext}";
-                pictureStreams.Add((stream, safeFileName, file.ContentType));
+                var image = ImageValidationHelper.ReadAndValidate(file);
+                var safeFileName = $"q_{Guid.NewGuid():N}{image.Extension}";
+                pictureStreams.Add((new MemoryStream(image.Bytes), safeFileName, image.ContentType));
             }
 
             var content = contentPayload == null

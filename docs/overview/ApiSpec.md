@@ -200,7 +200,7 @@ Upload/update a question (multipart/form-data).
 | `content` | string (JSON) | No | `QuestionContentPayload` JSON string |
 | `subject` | int (form) | **Yes** | Subject |
 | `grade` | int (form) | **Yes** | Grade |
-| `pictures` | file[] | No | Image files (JPEG/PNG/GIF/WebP/BMP, ≤ 10MB each) |
+| `pictures` | file[] | No | JPEG/PNG/GIF/WebP/BMP (≤ 10 MB each) or a [line diagram](#svg-line-diagrams) (≤ 512 KiB) |
 
 > `userId` is read from the JWT (`sub` claim), no longer from a form field.
 
@@ -1013,3 +1013,25 @@ The response includes `success` and `skipped` (IDs missing, at a different revis
 Question reads, including the internal printable batch, return ordered `pictures` entries with `key`, `path` (signed URL) and `printWidthMm`. `picturePaths` remains available for older clients. References use the same one-based ordering for both arrays. The key identifies a stored image at its current position and stays stable across URL renewal.
 
 `PUT /admin/questions/{id}/picture-widths` takes the full list of `{ "key": "...", "printWidthMm": 65.5 }` objects in current order. Use the keys returned by the last read. A missing, moved or replaced slot returns 409. Invalid widths return 400. Save updates the question timestamp. Question detail exposes one numeric field per image. Renderers use millimeters and preserve aspect ratio within the printable area.
+
+### SVG line diagrams
+
+Upload using a `.svg` filename or `image/svg+xml` media type. The server validates all pictures before storage, reserializes diagrams as UTF-8 SVG and stores the canonical media type. Invalid diagrams return HTTP 400 with `quaestura.validation_invalid_image`. Raster files keep their original bytes and use the detected type. Readers still receive signed URLs in the same ordered picture slots.
+
+The [accepted subset](../../src/Service/Validation/SvgDiagram.cs) uses the SVG namespace, a zero-origin viewBox, groups, basic shapes, text, tspan, title and desc. Use presentation attributes and hexadecimal colors, black, white or none. No DTD, processing instructions, scripts, event handlers, external resources, links, embedded images, inline styles or arbitrary stylesheets. Limit diagrams to 4,096 elements, 16 levels and 512 KiB before and after serialization.
+
+A static diagram needs only one viewBox. For responsive diagrams, provide five direct SVG children in order. The example omits their drawing content for brevity. Each child must contain its own complete drawing.
+
+```xml
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 135" data-heights-mm="90 85 55 65 28">
+  <svg class="size w40" width="100%" height="100%" viewBox="0 0 40 90">...</svg>
+  <svg class="size w50" width="100%" height="100%" viewBox="0 0 50 85">...</svg>
+  <svg class="size w60" width="100%" height="100%" viewBox="0 0 60 55">...</svg>
+  <svg class="size w80" width="100%" height="100%" viewBox="0 0 80 65">...</svg>
+  <svg class="size w100" width="100%" height="100%" viewBox="0 0 100 28">...</svg>
+</svg>
+```
+
+Each layer's width and height are in millimeters. Heights must match the metadata and be at most 230 mm. The outer height/width ratio must accommodate the tallest ratio. Omit CSS when authoring. The server generates the width switches at 45, 55, 70 and 90 mm, choosing the wider layout on ties. Renderers can select that layer directly and use its own aspect ratio to avoid excess whitespace. Letter size between design widths scales with the selected drawing.
+
+Upgrade worksheet renderers before uploading SVGs. No schema, key or configuration change is needed. Replacing an existing file still changes its picture key. Retain originals and account for draft overrides before replacing pictures. Restore compatible raster references before rolling back the renderer. Published PDFs remain unchanged.

@@ -3,6 +3,9 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
+using Amazon.Runtime;
+using Amazon.S3;
+using Amazon.S3.Model;
 using Minio;
 using Minio.DataModel.Args;
 
@@ -24,8 +27,10 @@ public interface IOssService
     Task<bool> CheckConnectivityAsync();
 }
 
-public class S3OssService : IOssService
+public class S3OssService : IOssService, IDisposable
 {
+    private readonly AmazonS3Client _writer;
+    private readonly SemaphoreSlim _creation = new(1, 1);
     private readonly IMinioClient _internalClient;
     private readonly IMinioClient _presignClient;
     private readonly string _bucketName;
@@ -50,6 +55,23 @@ public class S3OssService : IOssService
                 options.AccessKey,
                 options.SecretKey,
                 string.Equals(_publicBaseUri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase));
+        _writer = new AmazonS3Client(new BasicAWSCredentials(options.AccessKey, options.SecretKey),
+            new AmazonS3Config
+            {
+                ServiceURL = (options.InternalSecure ? "https://" : "http://") + options.InternalEndpoint,
+                ForcePathStyle = true,
+                // SigV4 already hashes the payload. Avoid an additional optional CRC pass.
+                RequestChecksumCalculation = RequestChecksumCalculation.WHEN_REQUIRED,
+                AuthenticationRegion = options.Region
+            });
+    }
+
+    public void Dispose()
+    {
+        _writer.Dispose();
+        _creation.Dispose();
+        _internalClient.Dispose();
+        if (_presignClient != _internalClient) _presignClient.Dispose();
     }
 
     private static IMinioClient BuildClient(string endpoint, string accessKey, string secretKey, bool secure)
@@ -68,36 +90,57 @@ public class S3OssService : IOssService
 
     public async Task<List<string>> UploadManyAsync(IEnumerable<(Stream stream, string fileName, string contentType)> files, OssBucket bucket = OssBucket.Uploads, string? folder = null)
     {
-        await EnsureBucketExistsAsync();
-
         var paths = new List<string>();
-        var index = 0;
-
-        foreach (var (stream, fileName, contentType) in files)
+        try
         {
-            var objectPath = ObjectPath.Create($"{index}_{fileName}", bucket, folder);
+            foreach (var (stream, fileName, contentType) in files)
+            {
+                var key = ObjectPath.Create($"{paths.Count}_{fileName}", bucket, folder);
+                // Reuse the seekable multipart stream. The caller owns its lifetime.
+                Task PutAsync() => _writer.PutObjectAsync(new PutObjectRequest
+                {
+                    BucketName = _bucketName,
+                    Key = key,
+                    InputStream = stream,
+                    AutoCloseStream = false,
+                    ContentType = contentType,
+                    DisablePayloadSigning = false,
+                    UseChunkEncoding = false
+                });
 
-            var putObjectArgs = new PutObjectArgs()
-                .WithBucket(_bucketName)
-                .WithObject(objectPath)
-                .WithStreamData(stream)
-                .WithObjectSize(stream.Length)
-                .WithContentType(contentType);
-
-            await _internalClient.PutObjectAsync(putObjectArgs);
-            paths.Add(objectPath);
-            index++;
+                try
+                {
+                    await PutAsync();
+                }
+                catch (AmazonS3Exception ex) when (ex.ErrorCode == "NoSuchBucket" && stream.CanSeek)
+                {
+                    // Recover a missing bucket once without a HEAD before every upload.
+                    await _creation.WaitAsync();
+                    try { await EnsureBucketExistsAsync(); }
+                    finally { _creation.Release(); }
+                    stream.Position = 0;
+                    await PutAsync();
+                }
+                paths.Add(key);
+            }
+            return paths;
         }
-
-        return paths;
+        catch
+        {
+            // No list escaped to the database caller. Never compensate a caller-selected key.
+            if (bucket == OssBucket.Questions && string.IsNullOrWhiteSpace(folder))
+                await DeleteManyAsync(paths.Where(QuestionUploadKey.IsExclusiveUpload));
+            throw;
+        }
     }
 
     public async Task<bool> DeleteAsync(string objectPath)
     {
         try
         {
-            // If this is not a thumbnail path, delete the associated thumbnails first
-            if (!ThumbnailHelper.IsThumbnailPath(objectPath))
+            // Only historical uploads had thumbnail siblings. Avoid three extra S3
+            // requests for each exclusively owned replacement.
+            if (!QuestionUploadKey.IsExclusiveUpload(objectPath) && !ThumbnailHelper.IsThumbnailPath(objectPath))
             {
                 var thumbnailPaths = ThumbnailHelper.GetAllThumbnailPaths(objectPath);
                 foreach (var thumbPath in thumbnailPaths)
@@ -216,6 +259,7 @@ public class S3OssService : IOssService
 
 public class OssOptions
 {
+    public string Region { get; set; } = "us-east-1";
     public string InternalEndpoint { get; set; } = "localhost:8333";
     public bool InternalSecure { get; set; }
     public string AccessKey { get; set; } = "seaweedfs_admin";

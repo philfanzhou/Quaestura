@@ -57,7 +57,7 @@ builder.Services.AddDbContext<QuaesturaDbContext>(options =>
 });
 
 var ossOptions = config.GetSection("Oss").Get<OssOptions>() ?? new OssOptions();
-builder.Services.AddSingleton<IOssService>(new S3OssService(ossOptions));
+builder.Services.AddSingleton<IOssService>(_ => new S3OssService(ossOptions));
 
 // Register domain services
 builder.Services.AddScoped<IQuestionService, QuestionService>();
@@ -68,6 +68,8 @@ builder.Services.AddScoped<IQuestionKnowledgeService, QuestionKnowledgeService>(
 builder.Services.AddScoped<ITagService, TagService>();
 builder.Services.AddScoped<IQuestionTagService, QuestionTagService>();
 builder.Services.AddScoped<IOssQuestionService, OssQuestionService>();
+builder.Services.AddSingleton(_ => new PictureUploadLimiter(
+    new Npgsql.NpgsqlConnectionStringBuilder(connectionString).MaxPoolSize));
 
 // Register FluentValidation validators
 builder.Services.AddValidatorsFromAssemblyContaining<CreateQuestionRequestValidator>();
@@ -147,6 +149,9 @@ var logContext = app.Services.GetRequiredService<ServiceLogContext>();
 using (logContext.BeginScope(app.Logger))
 {
     app.Logger.LogInformation("Quaestura Service starting");
+    var pool = new Npgsql.NpgsqlConnectionStringBuilder(connectionString);
+    app.Logger.LogInformation("Database pooling {Enabled}, minimum {Minimum}, maximum {Maximum}, idle seconds {Idle}",
+        pool.Pooling, pool.MinPoolSize, pool.MaxPoolSize, pool.ConnectionIdleLifetime);
     var hostedConfiguration = app.Services.GetRequiredService<OidcRegistration>();
     if (!hostedConfiguration.IsConfigured)
         app.Logger.LogError("Hosted sign-in is not configured. Missing keys: {MissingKeys}",

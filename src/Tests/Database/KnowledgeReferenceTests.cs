@@ -3,6 +3,8 @@ using Npgsql;
 using Quaestura.Database;
 using Quaestura.Database.Entity;
 using Quaestura.Domain.Services;
+using Quaestura.Service.Endpoints;
+using Microsoft.AspNetCore.Http;
 using Xunit;
 
 namespace Quaestura.Tests.Database;
@@ -75,7 +77,7 @@ public sealed class KnowledgeReferenceTests(PostgreSqlMigrationFixture fixture)
             await second.Database.OpenConnectionAsync();
             var waiter = ((NpgsqlConnection)second.Database.GetDbConnection()).ProcessID;
             await using var transaction = await first.Database.BeginTransactionAsync();
-            Task<bool> Edit(QuaesturaDbContext db) => new QuestionService(db).UpdateWithPicturesAsync(
+            Task<QuestionEditResult> Edit(QuaesturaDbContext db) => new QuestionService(db).UpdateWithPicturesAsync(
                 new Question { Id = question.Id, Subject = 2, Grade = 8 }, new QuestionContent { Content = "Edited" }, () => Task.FromResult<List<string>?>(null));
             Task<int> Bind(QuaesturaDbContext db) => new QuestionKnowledgeService(db).BindKnowledgePointsAsync(question.Id, [(point.Id, 1)], 2, 7);
 
@@ -90,7 +92,7 @@ public sealed class KnowledgeReferenceTests(PostgreSqlMigrationFixture fixture)
             }
             else
             {
-                Assert.True(await Edit(first));
+                Assert.True((await Edit(first)).Updated);
                 var bind = Bind(second);
                 await WaitForBlockAsync(verify, waiter);
                 await transaction.CommitAsync();
@@ -105,6 +107,50 @@ public sealed class KnowledgeReferenceTests(PostgreSqlMigrationFixture fixture)
         {
             await fixture.DropDatabaseAsync(database);
         }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task PictureEditAndDeletionReadTheReplacementUnderTheQuestionLock(bool delete)
+    {
+        var database = await fixture.CreateDatabaseAsync();
+        try
+        {
+            await using var observer = fixture.CreateContext(database);
+            await observer.Database.MigrateAsync();
+            var item = new Question { Subject = 2, Grade = 7, PicturePaths = QuestionPicture.Pack(["old.png"], null) };
+            observer.Questions.Add(item);
+            await observer.SaveChangesAsync();
+            var oldKey = QuestionPicture.Read(item.PicturePaths).Single().Key(0);
+
+            await using var writer = fixture.CreateContext(database);
+            await using var reader = fixture.CreateContext(database);
+            await reader.Database.OpenConnectionAsync();
+            var waiter = ((NpgsqlConnection)reader.Database.GetDbConnection()).ProcessID;
+            await using var transaction = await writer.Database.BeginTransactionAsync();
+            var replacement = QuestionPicture.Pack(["new.png"], null);
+            await writer.Questions.Where(row => row.Id == item.Id)
+                .ExecuteUpdateAsync(set => set.SetProperty(row => row.PicturePaths, replacement));
+
+            if (delete)
+            {
+                var pending = new QuestionService(reader).DeleteWithPicturesAsync(item.Id);
+                await WaitForBlockAsync(observer, waiter);
+                await transaction.CommitAsync();
+                Assert.Equal("new.png", Assert.Single((await pending)!));
+                Assert.False(await observer.Questions.AnyAsync());
+            }
+            else
+            {
+                var pending = QuestionEndpoints.SetPictureWidthsAsync(item.Id, [new(oldKey, 80)], reader, default);
+                await WaitForBlockAsync(observer, waiter);
+                await transaction.CommitAsync();
+                Assert.Equal(409, Assert.IsAssignableFrom<IStatusCodeHttpResult>(await pending).StatusCode);
+                Assert.Equal(replacement, await observer.Questions.Select(row => row.PicturePaths).SingleAsync());
+            }
+        }
+        finally { await fixture.DropDatabaseAsync(database); }
     }
 
     private static async Task WaitForBlockAsync(QuaesturaDbContext observer, int waiter)

@@ -68,6 +68,8 @@ builder.Services.AddScoped<IQuestionKnowledgeService, QuestionKnowledgeService>(
 builder.Services.AddScoped<ITagService, TagService>();
 builder.Services.AddScoped<IQuestionTagService, QuestionTagService>();
 builder.Services.AddScoped<IOssQuestionService, OssQuestionService>();
+builder.Services.AddSingleton(_ => new PictureUploadLimiter(
+    new Npgsql.NpgsqlConnectionStringBuilder(connectionString).MaxPoolSize));
 
 // Register FluentValidation validators
 builder.Services.AddValidatorsFromAssemblyContaining<CreateQuestionRequestValidator>();

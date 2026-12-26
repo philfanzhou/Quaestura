@@ -34,9 +34,9 @@ public static class ImageValidationHelper
     };
 
     /// <summary>
-    /// Validate a single uploaded file. Reads bytes from the IFormFile stream.
+    /// Validate a buffered multipart part. Open each result only while its request is alive.
     /// </summary>
-    public static async Task<(byte[] Bytes, string Extension, string ContentType)> ReadAndValidateAsync(
+    public static async Task<(Func<Stream> Open, string Extension, string ContentType)> ReadAndValidateAsync(
         IFormFile file, CancellationToken ct)
     {
         if (file == null || file.Length == 0)
@@ -52,20 +52,31 @@ public static class ImageValidationHelper
 
         ct.ThrowIfCancellationRequested();
         await using var input = file.OpenReadStream();
-        var bytes = new byte[checked((int)file.Length)];
+        var svg = Path.GetExtension(file.FileName).Equals(".svg", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(file.ContentType.Split(';')[0].Trim(), "image/svg+xml", StringComparison.OrdinalIgnoreCase);
+        // ASP.NET has already buffered each form part. Raster detection needs only its signature.
+        // Keep a private copy for normalized SVG and for providers without a repeatable form stream.
+        var reopen = !svg && file is FormFile && input.CanSeek;
+        var size = checked((int)file.Length);
+        var bytes = new byte[reopen ? Math.Min(size, 8) : size];
         var count = await input.ReadAtLeastAsync(bytes, bytes.Length, throwOnEndOfStream: false, ct);
-        if (count != bytes.Length || await input.ReadAsync(new byte[1], ct) != 0)
+        if (bytes.Length < size) input.Position = size - 1;
+        if (count != bytes.Length || (bytes.Length < size && await input.ReadAsync(new byte[1], ct) != 1) ||
+            await input.ReadAsync(new byte[1], ct) != 0)
             throw new InvalidOperationException("Image length does not match the upload.");
 
-        if (Path.GetExtension(file.FileName).Equals(".svg", StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(file.ContentType.Split(';')[0].Trim(), "image/svg+xml", StringComparison.OrdinalIgnoreCase))
-            return (SvgDiagram.Normalize(bytes), ".svg", "image/svg+xml");
+        if (svg)
+        {
+            var normalized = SvgDiagram.Normalize(bytes);
+            return (() => new MemoryStream(normalized, writable: false), ".svg", "image/svg+xml");
+        }
 
         foreach (var (magic, kind) in ImageMagicNumbers)
         {
             if (!MatchesMagicNumber(bytes, magic)) continue;
             var type = kind.ToLowerInvariant();
-            return (bytes, kind == "JPEG" ? ".jpg" : "." + type, "image/" + type);
+            Func<Stream> open = reopen ? file.OpenReadStream : () => new MemoryStream(bytes, writable: false);
+            return (open, kind == "JPEG" ? ".jpg" : "." + type, "image/" + type);
         }
         throw new InvalidOperationException("Image format not supported. Use JPEG, PNG, GIF, WebP, BMP or a supported SVG diagram.");
     }

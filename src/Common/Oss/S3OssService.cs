@@ -96,8 +96,9 @@ public class S3OssService : IOssService
     {
         try
         {
-            // If this is not a thumbnail path, delete the associated thumbnails first
-            if (!ThumbnailHelper.IsThumbnailPath(objectPath))
+            // Only historical uploads had thumbnail siblings. Avoid three extra S3
+            // requests for each exclusively owned replacement.
+            if (!QuestionUploadKey.IsExclusiveUpload(objectPath) && !ThumbnailHelper.IsThumbnailPath(objectPath))
             {
                 var thumbnailPaths = ThumbnailHelper.GetAllThumbnailPaths(objectPath);
                 foreach (var thumbPath in thumbnailPaths)

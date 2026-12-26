@@ -16,6 +16,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.EntityFrameworkCore;
 using Quaestura.Database;
 using Quaestura.Common.Authentication;
+using Quaestura.Common.Oss;
 using Quaestura.Database.Entity;
 using Quaestura.Domain.Services;
 using Quaestura.Service.Middleware;
@@ -171,6 +172,7 @@ public static class QuestionEndpoints
         IQuestionService service,
         IOssQuestionService ossService,
         IValidator<CreateQuestionRequest> validator,
+        [FromServices] PictureUploadLimiter uploads,
         [FromServices] ILoggerFactory loggerFactory)
     {
         var logger = loggerFactory.CreateLogger("QuestionEndpoints");
@@ -247,73 +249,93 @@ public static class QuestionEndpoints
         if (questionId == null)
             QuestionPresentation.Validate(contentPayload?.ContentFormat, contentPayload?.Content,
                 contentPayload?.Options, contentPayload?.Sources, pictureFiles.Count);
-        var pictureStreams = new List<(Stream stream, string fileName, string contentType)>();
-
-        try
+        // The form is already buffered by ASP.NET. Wait before allocating image arrays
+        // or starting the edit transaction that also protects the storage write.
+        using var admission = pictureFiles.Count == 0 ? null
+            : await uploads.EnterAsync(questionId, request.HttpContext.RequestAborted);
+        var pictures = new List<(Func<Stream> open, string fileName, string contentType)>();
+        // Parts may share the same request stream. The storage provider consumes them sequentially.
+        IEnumerable<(Stream stream, string fileName, string contentType)> OpenPictures()
         {
-            foreach (var file in pictureFiles)
+            foreach (var picture in pictures)
             {
-                var image = await ImageValidationHelper.ReadAndValidateAsync(file, request.HttpContext.RequestAborted);
-                var safeFileName = $"q_{Guid.NewGuid():N}{image.Extension}";
-                pictureStreams.Add((new MemoryStream(image.Bytes), safeFileName, image.ContentType));
+                using var stream = picture.open();
+                yield return (stream, picture.fileName, picture.contentType);
             }
+        }
 
-            var content = contentPayload == null
-                ? null
-                : new QuestionContent
-                {
-                    Content = contentPayload.Content,
-                    ContentFormat = contentPayload.ContentFormat,
-                    Options = contentPayload.Options,
-                    Sources = contentPayload.Sources,
-                    CorrectAnswer = contentPayload.CorrectAnswer,
-                    Analysis = contentPayload.Analysis,
-                };
+        foreach (var file in pictureFiles)
+        {
+            var image = await ImageValidationHelper.ReadAndValidateAsync(file, request.HttpContext.RequestAborted);
+            var safeFileName = QuestionUploadKey.NewFileName(image.Extension);
+            pictures.Add((image.Open, safeFileName, image.ContentType));
+        }
 
-            var entity = new Question
+        var content = contentPayload == null
+            ? null
+            : new QuestionContent
             {
-                Level = questionPayload.Level,
-                Type = questionPayload.Type,
-                AnswerSpaceMm = questionPayload.AnswerSpaceMm,
-                Grade = grade,
-                Subject = subject,
-                StudentId = questionPayload.StudentId
+                Content = contentPayload.Content,
+                ContentFormat = contentPayload.ContentFormat,
+                Options = contentPayload.Options,
+                Sources = contentPayload.Sources,
+                CorrectAnswer = contentPayload.CorrectAnswer,
+                Analysis = contentPayload.Analysis,
             };
-            string resultId;
-            if (questionId is Guid existingId)
-            {
-                entity.Id = existingId;
-                var updated = await service.UpdateWithPicturesAsync(entity, content, async () =>
-                {
-                    if (pictureStreams.Count == 0) return null;
-                    var paths = await ossService.UploadPicturesAsync(pictureStreams);
-                    return paths.Count > 0 ? paths : null;
-                }, pictureStreams.Count == 0 ? null : pictureStreams.Count, questionPayload.PictureWidthsMm);
-                if (!updated)
-                    throw new EntityNotFoundException("Question", questionPayload.Id!);
-                resultId = entity.Id.ToString();
-            }
-            else
-            {
-                var uploadedPaths = pictureStreams.Count > 0
-                    ? await ossService.UploadPicturesAsync(pictureStreams)
-                    : new List<string>();
-                var (created, _) = await service.AddAsync(
-                    userId, entity, content, uploadedPaths, subject, grade, questionPayload.PictureWidthsMm);
-                resultId = created.Id.ToString();
-            }
 
-            logger.LogInformation("Question uploaded: {QuestionId}", resultId);
-
-            return Results.Ok(new { success = true, data = new { id = resultId } });
-        }
-        finally
+        var entity = new Question
         {
-            foreach (var (stream, _, _) in pictureStreams)
+            Level = questionPayload.Level,
+            Type = questionPayload.Type,
+            AnswerSpaceMm = questionPayload.AnswerSpaceMm,
+            Grade = grade,
+            Subject = subject,
+            StudentId = questionPayload.StudentId
+        };
+        string resultId;
+        if (questionId is Guid existingId)
+        {
+            entity.Id = existingId;
+            var updated = await service.UpdateWithPicturesAsync(entity, content, async () =>
             {
-                stream.Dispose();
+                if (pictures.Count == 0) return null;
+                var paths = await ossService.UploadPicturesAsync(OpenPictures());
+                return paths.Count > 0 ? paths : null;
+            }, pictures.Count == 0 ? null : pictures.Count, questionPayload.PictureWidthsMm);
+            if (!updated.Updated)
+                throw new EntityNotFoundException("Question", questionPayload.Id!);
+            // UpdateWithPicturesAsync has committed. No connection is held during cleanup.
+            if (updated.RetiredPictures.Count > 0)
+            {
+                // These unique keys will never be attached again. Do not delay the next edit.
+                pictures.Clear();
+                admission?.Dispose();
+                try
+                {
+                    var removed = await ossService.DeletePicturesAsync(updated.RetiredPictures);
+                    if (removed != updated.RetiredPictures.Count)
+                        logger.LogWarning("Incomplete replaced picture cleanup for question {QuestionId}", existingId);
+                }
+                catch (Exception)
+                {
+                    logger.LogWarning("Replaced picture cleanup failed for question {QuestionId}", existingId);
+                }
             }
+            resultId = entity.Id.ToString();
         }
+        else
+        {
+            var uploadedPaths = pictures.Count > 0
+                ? await ossService.UploadPicturesAsync(OpenPictures())
+                : new List<string>();
+            var (created, _) = await service.AddAsync(
+                userId, entity, content, uploadedPaths, subject, grade, questionPayload.PictureWidthsMm);
+            resultId = created.Id.ToString();
+        }
+
+        logger.LogInformation("Question uploaded: {QuestionId}", resultId);
+
+        return Results.Ok(new { success = true, data = new { id = resultId } });
     }
 
     private static async Task<IResult> DeleteQuestion(

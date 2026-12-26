@@ -124,6 +124,19 @@ In production, the following keys are injected through Consul KV (prefix `config
 
 ### 2.2 Object storage
 
+After multipart parsing, each instance admits at most half of its configured database pool
+(rounded down, minimum one and maximum four) to picture validation and persistence at once.
+Concurrent picture replacements of the same question wait before opening a transaction.
+The database row lock still protects writes across replicas. Multipart buffering and unrelated
+clients consume additional resources. Budget PostgreSQL sessions across all pools and replicas.
+
+New question uploads use unique `qv2_` filenames under `questions/`. After a replacement commits,
+the API attempts to delete superseded objects created by this convention. It leaves historical
+keys and keys retained in the new list untouched. Cleanup failures are logged without rolling back
+the saved question. Monitor bucket growth and failed cleanup logs. Deleting an object does not
+immediately reclaim the bytes of its SeaweedFS volume. Account for compaction and free writable
+volumes when sizing the store. No historical sweep is part of this change.
+
 ```json
 {
   "Oss": {

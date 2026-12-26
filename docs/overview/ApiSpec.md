@@ -231,6 +231,9 @@ An omitted, null, empty or whitespace-only `id` creates a question. Any other va
 }
 ```
 
+Read the updated question after replacing pictures. Previous URLs for replaced, exclusively owned
+uploads can stop working as soon as the edit commits.
+
 Supply optional `pictureWidthsMm` in multipart `question` JSON with one number per uploaded file, in upload order. The default for new or replacement files is 60 mm each. Legacy entries containing a path alone also use 60 mm. Existing numeric widths remain unchanged. The valid range is 1–182 mm inclusive. Edits without new files preserve the stored pictures and widths. Omit the widths on such edits. The old question-level `width` and `height` fields have been retired.
 
 The example uses five multipart pictures in upload order. In a rich stem or any option,

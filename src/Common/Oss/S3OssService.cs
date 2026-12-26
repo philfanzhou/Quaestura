@@ -60,6 +60,8 @@ public class S3OssService : IOssService, IDisposable
             {
                 ServiceURL = (options.InternalSecure ? "https://" : "http://") + options.InternalEndpoint,
                 ForcePathStyle = true,
+                // SigV4 already hashes the payload. Avoid an additional optional CRC pass.
+                RequestChecksumCalculation = RequestChecksumCalculation.WHEN_REQUIRED,
                 AuthenticationRegion = options.Region
             });
     }
@@ -102,6 +104,7 @@ public class S3OssService : IOssService, IDisposable
                     InputStream = stream,
                     AutoCloseStream = false,
                     ContentType = contentType,
+                    DisablePayloadSigning = false,
                     UseChunkEncoding = false
                 });
 

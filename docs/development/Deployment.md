@@ -136,7 +136,8 @@ carry over from the fallback. Invalid pool settings fail startup.
 ### 2.2 Object storage
 
 The upload writer streams signed requests to the internal endpoint using the AWS S3
-SDK with path-style addressing. Set `Oss:Region` if the signing region differs from
+SDK with path-style addressing. The writer signs the payload hash and requests
+extra checksums only when required by S3. Set `Oss:Region` if the signing region differs from
 `us-east-1`. Provision the bucket first. A missing bucket triggers one creation check
 and retry for seekable streams. The MinIO client still signs public reads and removes
 objects. An interrupted batch attempts to remove completed private question uploads

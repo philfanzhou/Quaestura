@@ -74,6 +74,7 @@ public sealed class StreamingUploadTests
         builder.Logging.ClearProviders();
         builder.WebHost.UseUrls("http://127.0.0.1:0");
         await using var app = builder.Build();
+        string? payloadHash = null;
         var calls = new ConcurrentQueue<(string Method, string Key)>();
         using var received = new MemoryStream();
         app.Run(async context =>
@@ -81,7 +82,10 @@ public sealed class StreamingUploadTests
             var request = context.Request;
             calls.Enqueue((request.Method, request.Path.Value!));
             if (HttpMethods.IsPut(request.Method))
+            {
+                payloadHash = request.Headers["x-amz-content-sha256"];
                 await request.Body.CopyToAsync(received);
+            }
             if (HttpMethods.IsGet(request.Method))
                 await context.Response.WriteAsync("<LocationConstraint>us-east-1</LocationConstraint>");
             if (HttpMethods.IsDelete(request.Method))
@@ -107,6 +111,7 @@ public sealed class StreamingUploadTests
         await Assert.ThrowsAsync<IOException>(() =>
             store.UploadManyAsync(Files(), OssBucket.Questions, fixedFolder ? "shared" : null));
         Assert.True(source.CanRead);
+        Assert.Equal(Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(data)), payloadHash);
         Assert.True(data.AsSpan().SequenceEqual(received.ToArray()));
         Assert.Equal("PUT", calls.First().Method);
         var key = Assert.Single(calls, c => c.Method == "PUT").Key;

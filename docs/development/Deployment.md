@@ -122,7 +122,28 @@ In production, the following keys are injected through Consul KV (prefix `config
 | `PostgreSql:Password` | PostgreSQL password |
 | `Database:Name` | Database name (default `quaestura`) |
 
+Set a private pool budget per replica. For instance, `Database__Pool__MaximumSize=6`,
+`Database__Pool__MinimumSize=0` and `Database__ApplicationName=Quaestura` cap one
+pooled data source at six connections and identify it in pg_stat_activity. Include
+replicas, rollout overlap and other services before choosing the limit. Verify
+pooling is enabled in startup diagnostics. Disabling it bypasses this cap.
+Other optional integer settings under `Database:Pool` are `IdleLifetimeSeconds`,
+`PruningIntervalSeconds`, `ConnectionLifetimeSeconds`, `ConnectionTimeoutSeconds`
+and `CommandTimeoutSeconds`. Explicit settings override connection string values.
+With shared PostgreSQL settings, only pool, timeout and application name settings
+carry over from the fallback. Invalid pool settings fail startup.
+
 ### 2.2 Object storage
+
+The upload writer streams signed requests to the internal endpoint using the AWS S3
+SDK with path-style addressing. Set `Oss:Region` if the signing region differs from
+`us-east-1`. Provision the bucket first. A missing bucket triggers one creation check
+and retry for seekable streams. The MinIO client still signs public reads and removes
+objects. An interrupted batch attempts to remove completed private question uploads
+before returning the error. Cleanup is best effort and cannot recover a process crash.
+Check a multi-picture create, read and delete after rollout. Revert the image to
+restore the prior writer. No schema or object conversion is required.
+
 
 After multipart parsing, each instance admits at most half of its configured database pool
 (rounded down, minimum one and maximum four) to picture validation and persistence at once.
@@ -459,3 +480,15 @@ Process-local sessions are lost and users sign in again; never run Down or remov
 Existing explicit Bearer API clients and issued tokens remain compatible through original expiry.
 Playwright is a dev-only dependency; no Chromium or test fixture ships in the runtime image.
 Fake-provider browser tests do not substitute for actual SignaCore image acceptance.
+
+## Pool budget in the launch script
+
+Export `Database__Pool__MaximumSize`, `Database__Pool__MinimumSize` and
+`Database__ApplicationName` per service before calling `start.sh`.
+For example, a maximum of 6 and minimum of 0 allow one pooled data source per
+replica to use up to six physical sessions. Include all replicas and rollout
+overlap in the server budget. The script accepts positive maxima and nonnegative
+minima in decimal without leading zeros (up to nine digits). Set both together.
+Confirm pooling is enabled and inspect the effective settings at startup and in
+`pg_stat_activity`. Unset these variables and recreate the container with its
+previous configuration to roll back.

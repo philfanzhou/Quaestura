@@ -17,7 +17,8 @@ public interface IQuestionService
 {
     Task<(Question question, QuestionContent? content)> AddAsync(string userId, Question entity, QuestionContent? content, List<string> picturePaths, int subject, int grade, decimal[]? widths = null);
     Task<(Question question, QuestionContent? content)?> GetAsync(Guid id);
-    Task<QuestionEditResult> UpdateWithPicturesAsync(Question entity, QuestionContent? content, Func<Task<List<string>?>> getPicturePaths, int? replacementCount = null, decimal[]? widths = null);
+    Task<QuestionEditResult> UpdateWithPicturesAsync(Question entity, QuestionContent? content, Func<Task<List<string>?>> getPicturePaths, int? replacementCount = null, decimal[]? widths = null,
+        Func<IReadOnlyList<string>, Task>? discardStagedAsync = null);
     Task<List<QuestionWithContent>> GetByIdsAsync(List<Guid> ids);
     Task<bool> DeleteAsync(Guid id);
     Task<List<string>?> DeleteWithPicturesAsync(Guid id);
@@ -84,13 +85,64 @@ public class QuestionService : IQuestionService
         select new QuestionWithContent { Question = question, Content = detail };
 
     public async Task<QuestionEditResult> UpdateWithPicturesAsync(Question entity, QuestionContent? content,
-        Func<Task<List<string>?>> getPicturePaths, int? replacementCount = null, decimal[]? widths = null)
+        Func<Task<List<string>?>> getPicturePaths, int? replacementCount = null, decimal[]? widths = null,
+        Func<IReadOnlyList<string>, Task>? discardStagedAsync = null)
     {
         var outerTransaction = _dbContext.Database.CurrentTransaction != null;
-        var result = await KnowledgeReferences.ChangeAsync(_dbContext, entity.Id, [],
-            () => ApplyEditAsync(entity, content, getPicturePaths, replacementCount, widths));
-        // A caller-owned transaction can still roll back the edit.
-        return outerTransaction ? result with { RetiredPictures = [] } : result;
+        // Only stage fresh request-owned files. Classification changes always follow
+        // the original locked path, including the knowledge point conflict check.
+        List<string>? staged = null;
+        if (!outerTransaction && discardStagedAsync != null && replacementCount is > 0 &&
+            _dbContext.Database.IsNpgsql() && _dbContext.Questions.Local.FindEntry(entity.Id) == null &&
+            _dbContext.QuestionContents.Local.FindEntry(entity.Id) == null)
+        {
+            var snapshot = await WithContent(entity.Id).Select(row => new
+            {
+                row.Question.Subject,
+                row.Question.Grade,
+                row.Content!.ContentFormat,
+                row.Content.Content,
+                row.Content.Options,
+                row.Content.Sources
+            }).SingleOrDefaultAsync();
+            if (snapshot == null) return new(false, []);
+            if (snapshot.Subject == entity.Subject && snapshot.Grade == entity.Grade)
+            {
+                QuestionPresentation.Validate(content?.ContentFormat ?? snapshot.ContentFormat,
+                    content?.Content ?? snapshot.Content, content?.Options ?? snapshot.Options,
+                    content?.Sources ?? snapshot.Sources, replacementCount.Value);
+                staged = await getPicturePaths();
+                if (staged == null || staged.Count != replacementCount.Value)
+                {
+                    if (staged != null) await discardStagedAsync(staged);
+                    throw new InvalidOperationException("Incomplete question picture upload.");
+                }
+            }
+        }
+
+        // ApplyEditAsync reloads the committed version under the lock. A concurrent
+        // delete, reclassification or new image reference can invalidate the preflight.
+        Task<List<string>?> TakeStagedAsync()
+        {
+            var paths = staged;
+            // Never delete a key after handing it to persistence. A failed commit
+            // acknowledgement does not tell us whether the transaction committed.
+            staged = null;
+            return Task.FromResult<List<string>?>(paths);
+        }
+
+        try
+        {
+            var result = await KnowledgeReferences.ChangeAsync(_dbContext, entity.Id, [],
+                () => ApplyEditAsync(entity, content, staged == null ? getPicturePaths : TakeStagedAsync,
+                    replacementCount, widths));
+            // A caller-owned transaction can still roll back the edit.
+            return outerTransaction ? result with { RetiredPictures = [] } : result;
+        }
+        finally
+        {
+            if (staged != null) await discardStagedAsync!(staged);
+        }
     }
 
     private async Task<QuestionEditResult> ApplyEditAsync(Question entity, QuestionContent? content, Func<Task<List<string>?>> getPicturePaths, int? replacementCount, decimal[]? widths)
@@ -229,12 +281,29 @@ public class QuestionService : IQuestionService
     public async Task<bool> DeleteAsync(Guid id) => await DeleteWithPicturesAsync(id) != null;
 
     public Task<List<string>?> DeleteWithPicturesAsync(Guid id) =>
-        KnowledgeReferences.ChangeAsync<List<string>?>(_dbContext, id, [], async () =>
+        KnowledgeReferences.InTransactionAsync<List<string>?>(_dbContext, async () =>
         {
-            // Read the committed paths only after taking the same lock as replacement.
-            var tracked = _dbContext.Questions.Local.FirstOrDefault(q => q.Id == id);
-            if (tracked != null) await _dbContext.Entry(tracked).ReloadAsync();
-            var question = await _dbContext.Questions.FindAsync(id);
+            // Load paths and lock the current row in one round trip. Do not trust
+            // tracked values after another writer has replaced the pictures.
+            var tracked = _dbContext.Questions.Local.FindEntry(id)?.Entity;
+            Question? question;
+            if (_dbContext.Database.IsNpgsql() && tracked == null)
+            {
+                question = await _dbContext.Questions
+                    .FromSqlInterpolated($"SELECT * FROM question WHERE id = {id} FOR UPDATE")
+                    .AsNoTracking().SingleOrDefaultAsync();
+            }
+            else
+            {
+                if (tracked != null)
+                {
+                    if (_dbContext.Database.IsNpgsql())
+                        await _dbContext.Database.ExecuteSqlInterpolatedAsync(
+                            $"SELECT id FROM question WHERE id = {id} FOR UPDATE");
+                    await _dbContext.Entry(tracked).ReloadAsync();
+                }
+                question = await _dbContext.Questions.FindAsync(id);
+            }
             if (question == null) return null;
             var paths = QuestionPicture.Read(question.PicturePaths).Select(p => p.Path).ToList();
             await KnowledgeReferences.RemoveBindingsAsync(_dbContext, id);

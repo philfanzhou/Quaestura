@@ -12,6 +12,96 @@ namespace Quaestura.Tests.Database;
 [Collection(MigrationIntegrationCollection.Name)]
 public sealed class KnowledgeReferenceTests(PostgreSqlMigrationFixture fixture)
 {
+    [Theory]
+    [InlineData("replace")]
+    [InlineData("delete")]
+    [InlineData("change-content")]
+    [InlineData("change-classification")]
+    public async Task StagedPicturesRevalidateAgainstTheLatestCommit(string action)
+    {
+        var database = await fixture.CreateDatabaseAsync();
+        try
+        {
+            static string Key() => $"questions/2026/01/05/{Guid.NewGuid():N}/0_qv2_{Guid.NewGuid():N}.png";
+            var old = Key();
+            var staged = Key();
+            var next = Key();
+            await using var setup = fixture.CreateContext(database);
+            await setup.Database.MigrateAsync();
+            var (item, _) = await new QuestionService(setup).AddAsync("fixture", new Question(), null, [old], 2, 7);
+            Question Edit() => new() { Id = item.Id, Grade = 7, Subject = 2 };
+            await using var first = fixture.CreateContext(database);
+            await using var second = fixture.CreateContext(database);
+            var discarded = new List<string>();
+            var uploads = 0;
+            var other = new QuestionService(second);
+            async Task<List<string>?> UploadAsync()
+            {
+                uploads++;
+                Assert.Null(first.Database.CurrentTransaction);
+                Assert.Equal(System.Data.ConnectionState.Closed, first.Database.GetDbConnection().State);
+                // This writer can finish before the first storage call returns.
+                if (action == "delete")
+                {
+                    Assert.True(await other.DeleteAsync(item.Id));
+                }
+                else if (action == "change-classification")
+                {
+                    var move = Edit();
+                    move.Grade = 8;
+                    Assert.True((await other.UpdateWithPicturesAsync(move, null,
+                        () => Task.FromResult<List<string>?>(null))).Updated);
+                    var point = new Knowledge { Name = "Angles", Subject = 2, Grade = 8 };
+                    second.Add(point);
+                    await second.SaveChangesAsync();
+                    Assert.Equal(1, await new QuestionKnowledgeService(second)
+                        .BindKnowledgePointsAsync(item.Id, [(point.Id, 1)], 2, 8));
+                }
+                else
+                {
+                    var content = action == "change-content"
+                        ? new QuestionContent { ContentFormat = "rich", Content = "[[image:2]]" }
+                        : null;
+                    var result = await other.UpdateWithPicturesAsync(Edit(), content,
+                        () => Task.FromResult<List<string>?>([next, Key()]), 2);
+                    Assert.Equal(old, Assert.Single(result.RetiredPictures));
+                }
+                return [staged];
+            }
+
+            var pending = new QuestionService(first).UpdateWithPicturesAsync(Edit(), null,
+                UploadAsync, 1, discardStagedAsync: paths =>
+                {
+                    discarded.AddRange(paths);
+                    return Task.CompletedTask;
+                });
+            if (action == "change-content")
+                await Assert.ThrowsAsync<InvalidQuestionPresentation>(() => pending);
+            else if (action == "change-classification")
+                await Assert.ThrowsAsync<QuestionClassificationConflict>(() => pending);
+            else if (action == "delete")
+                Assert.False((await pending).Updated);
+            else
+                Assert.Contains(next, (await pending).RetiredPictures);
+
+            Assert.Equal(1, uploads);
+            var current = await setup.Questions.AsNoTracking().SingleOrDefaultAsync();
+            if (action == "replace")
+            {
+                Assert.Empty(discarded);
+                Assert.Equal(staged, Assert.Single(QuestionPicture.Read(current!.PicturePaths)).Path);
+            }
+            else
+            {
+                Assert.Equal(staged, Assert.Single(discarded));
+                if (action == "delete") Assert.Null(current);
+                else Assert.Equal(action == "change-content" ? next : old,
+                    QuestionPicture.Read(current!.PicturePaths)[0].Path);
+            }
+        }
+        finally { await fixture.DropDatabaseAsync(database); }
+    }
+
     [Fact]
     public async Task FreshReadAndEditUseOneSnapshotWithOptionalContent()
     {
@@ -48,7 +138,7 @@ public sealed class KnowledgeReferenceTests(PostgreSqlMigrationFixture fixture)
             context.ChangeTracker.Clear();
             commands = 0;
             Assert.True(await service.DeleteAsync(question.Id));
-            Assert.InRange(commands, 3, 4);
+            Assert.Equal(3, commands);
         }
         finally { await fixture.DropDatabaseAsync(database); }
     }

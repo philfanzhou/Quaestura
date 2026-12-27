@@ -9,6 +9,22 @@ namespace Quaestura.Tests.Services;
 public sealed class PictureUploadLimiterTests
 {
     [Fact]
+    public async Task TwoWritersCanOverlapWithoutOccupyingTheLastSlot()
+    {
+        var limiter = new PictureUploadLimiter(6);
+        Assert.True(limiter.OverlapReplacements);
+        var id = Guid.NewGuid();
+        using var first = await limiter.EnterAsync(id, default);
+        using var second = await limiter.EnterAsync(id, default).WaitAsync(TimeSpan.FromSeconds(3));
+        var waiting = limiter.EnterAsync(id, default);
+        Assert.False(waiting.IsCompleted);
+        using var create = await limiter.EnterAsync(null, default).WaitAsync(TimeSpan.FromSeconds(3));
+        first.Dispose();
+        using var third = await waiting.WaitAsync(TimeSpan.FromSeconds(3));
+        Assert.False(new PictureUploadLimiter(4).OverlapReplacements);
+    }
+
+    [Fact]
     public async Task SameQuestionWaitsOutsideCapacityAndCancellationReleasesStripe()
     {
         var limiter = new PictureUploadLimiter(4);

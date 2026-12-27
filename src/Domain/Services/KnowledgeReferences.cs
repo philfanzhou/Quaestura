@@ -26,16 +26,22 @@ internal static class KnowledgeReferences
     {
         if (!db.Database.IsNpgsql()) return await change();
 
-        await using var transaction = db.Database.CurrentTransaction == null
+        return await InTransactionAsync(db, async () =>
+        {
+            // Stabilize this question's bindings first. Different questions can share points;
+            // lock those points in the same order before checking for remaining references.
+            await db.Database.ExecuteSqlInterpolatedAsync(
+                $"SELECT id FROM question WHERE id = {questionId} FOR UPDATE");
+            await LockPointsAsync(db, knowledgeIds);
+            return await change();
+        });
+    }
+
+    public static async Task<T> InTransactionAsync<T>(QuaesturaDbContext db, Func<Task<T>> change)
+    {
+        await using var transaction = db.Database.IsNpgsql() && db.Database.CurrentTransaction == null
             ? await db.Database.BeginTransactionAsync()
             : null;
-
-        // Stabilize this question's bindings first. Different questions can share points;
-        // lock those points in the same order before checking for remaining references.
-        await db.Database.ExecuteSqlInterpolatedAsync(
-            $"SELECT id FROM question WHERE id = {questionId} FOR UPDATE");
-        await LockPointsAsync(db, knowledgeIds);
-
         var result = await change();
         if (transaction != null) await transaction.CommitAsync();
         return result;
@@ -54,7 +60,7 @@ internal static class KnowledgeReferences
         if (relations.Count == 0) return;
 
         var ids = relations.Select(r => r.KnowledgeId).ToArray();
-        // ChangeAsync already holds the question lock. Reuse the bindings read for
+        // The caller already holds the question lock. Reuse the bindings read for
         // deletion and keep the ordered point locks before checking other references.
         await LockPointsAsync(db, ids);
         var unused = await db.Knowledges.Where(k => ids.Contains(k.Id)

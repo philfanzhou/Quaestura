@@ -16,13 +16,18 @@ public sealed class PictureUploadLimiter
     private readonly SemaphoreSlim _capacity;
     private readonly SemaphoreSlim[] _edits = new SemaphoreSlim[128];
 
+    public bool OverlapReplacements { get; }
+
     public PictureUploadLimiter(int maximumPoolSize)
     {
         // Leave headroom for reads on small pools. Bound memory even with a large pool.
         var slots = Math.Clamp(maximumPoolSize / 2, 1, 4);
         _capacity = new SemaphoreSlim(slots, slots);
         // Fixed stripes avoid retaining a dictionary entry per question. Collisions only delay work.
-        for (var i = 0; i < _edits.Length; i++) _edits[i] = new SemaphoreSlim(1, 1);
+        // One busy question must leave at least one slot for independent uploads.
+        OverlapReplacements = slots >= 3;
+        var writers = OverlapReplacements ? 2 : 1;
+        for (var i = 0; i < _edits.Length; i++) _edits[i] = new SemaphoreSlim(writers, writers);
     }
 
     public async Task<IDisposable> EnterAsync(Guid? questionId, CancellationToken ct)

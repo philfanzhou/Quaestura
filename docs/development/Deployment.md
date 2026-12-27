@@ -154,18 +154,32 @@ restore the prior writer. No schema or object conversion is required.
 
 After multipart parsing, each instance admits at most half of its configured database pool
 (rounded down, minimum one and maximum four) to picture validation and persistence at once.
-Concurrent picture replacements of the same question wait before opening a transaction.
-The database row lock still protects writes across replicas. Multipart buffering and unrelated
-clients consume additional resources. Budget PostgreSQL sessions across all pools and replicas.
+One question can occupy two slots when at least three are available. Smaller pools
+keep a single writer per question. Admission uses fixed stripes, so unrelated IDs may
+occasionally share this limit. Each question upload form part above 32 KiB can spill
+to the ASP.NET temporary directory. Provision writable disk and monitor free space.
+Requests waiting for admission have already parsed their forms.
+
+With overlapping uploads enabled, fresh PostgreSQL edits that keep the subject and grade
+validate the proposed picture references before writing new private keys outside a database
+transaction. Persistence takes the question row lock and validates the latest state again.
+A concurrent delete or conflict before the keys reach persistence triggers best-effort
+cleanup of this request's staged files. A crash or uncertain commit can leave unused
+objects. Never delete a key based on a timeout alone. Classification changes, tracked
+entities and caller-owned transactions retain the locked upload path. Budget PostgreSQL
+sessions across all pools and replicas.
 
 Use the `Quaestura.Pictures` .NET meter to distinguish contention from object writes.
 The `quaestura.picture.wait` histogram measures time to admission for successful
-acquisitions, including same-question serialization. The
+acquisitions, including waits for a same-question slot. The
 `quaestura.picture.storage_write` histogram measures the storage call for a whole
 batch, including failures. Both use milliseconds without key or user labels.
 Compare them with connection checkout latency and host CPU before changing pool
-size. A slow storage call can extend a transaction on the edit path. Rolling back
-the image removes the meters and context reuse without a database migration.
+size. Monitor unsuccessful staging cleanup and verify concurrent replacements,
+classification conflicts and deletion during an upload. A slow storage call can
+still extend the locked fallback path. Roll back the service image to restore
+single-writer admission and the previous multipart buffer threshold. No database
+migration is needed.
 
 New question uploads use unique `qv2_` filenames under `questions/`. After a replacement commits,
 the API attempts to delete superseded objects created by this convention. It leaves historical

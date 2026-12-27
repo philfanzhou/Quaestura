@@ -37,7 +37,7 @@ public static class QuestionEndpoints
         group.MapGet("/", SearchQuestions);
         group.MapGet("/{id:guid}", GetQuestion);
         group.MapPost("/batch-get", BatchGetQuestions);
-        group.MapPost("/", UploadQuestion).DisableAntiforgery();
+        group.MapPost("/", UploadQuestion).DisableAntiforgery().WithFormOptions(memoryBufferThreshold: 32 * 1024);
         group.MapPut("/{id:guid}/picture-widths", SetPictureWidthsAsync);
         group.MapPut("/{id:guid}/answer-space", async (Guid id, SpacingEdit edit, QuaesturaDbContext db, CancellationToken ct) =>
         {
@@ -301,7 +301,25 @@ public static class QuestionEndpoints
                 if (pictures.Count == 0) return null;
                 var paths = await PictureUploadLimiter.MeasureStorageAsync(() => ossService.UploadPicturesAsync(OpenPictures()));
                 return paths.Count > 0 ? paths : null;
-            }, pictures.Count == 0 ? null : pictures.Count, questionPayload.PictureWidthsMm);
+            }, pictures.Count == 0 ? null : pictures.Count, questionPayload.PictureWidthsMm,
+                uploads.OverlapReplacements ? DiscardStagedAsync : null);
+
+            async Task DiscardStagedAsync(IReadOnlyList<string> paths)
+            {
+                // Only the unique objects from this attempt can be compensated.
+                var owned = paths.Where(QuestionUploadKey.IsExclusiveUpload).ToArray();
+                if (owned.Length == 0) return;
+                try
+                {
+                    if (await ossService.DeletePicturesAsync(owned) == owned.Length) return;
+                }
+                catch (Exception)
+                {
+                    // Preserve the original conflict or validation failure.
+                }
+                logger.LogWarning("Staged picture cleanup failed for question {QuestionId}", existingId);
+            }
+
             if (!updated.Updated)
                 throw new EntityNotFoundException("Question", questionPayload.Id!);
             // UpdateWithPicturesAsync has committed. No connection is held during cleanup.

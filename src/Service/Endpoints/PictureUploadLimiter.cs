@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Diagnostics.Metrics;
 using System.Threading;
@@ -48,11 +49,23 @@ public sealed class PictureUploadLimiter
         }
     }
 
-    internal static async Task<T> MeasureStorageAsync<T>(Func<Task<T>> write)
+    public static async Task<List<string>> UploadAsync(Func<Task<List<string>>> write,
+        Func<IReadOnlyList<string>, Task> discardAsync, CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var start = Stopwatch.GetTimestamp();
-        try { return await write(); }
+        List<string> paths;
+        try { paths = await write(); }
         finally { Record(Upload, start); }
+
+        // A timeout during PUT can strand a create whose ID the caller never
+        // received. The returned keys still belong solely to this attempt.
+        if (ct.IsCancellationRequested)
+        {
+            await discardAsync(paths);
+            ct.ThrowIfCancellationRequested();
+        }
+        return paths;
     }
 
     private static void Record(Histogram<double> metric, long start)

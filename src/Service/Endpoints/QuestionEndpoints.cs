@@ -294,6 +294,25 @@ public static class QuestionEndpoints
             Subject = subject,
             StudentId = questionPayload.StudentId
         };
+        async Task DiscardStagedAsync(IReadOnlyList<string> paths)
+        {
+            // Only the unique objects from this attempt can be compensated.
+            var owned = paths.Where(QuestionUploadKey.IsExclusiveUpload).ToArray();
+            if (owned.Length == 0) return;
+            try
+            {
+                if (await ossService.DeletePicturesAsync(owned) == owned.Length) return;
+            }
+            catch (Exception)
+            {
+                // Preserve the original conflict or validation failure.
+            }
+            logger.LogWarning("Staged picture cleanup failed for question {QuestionId}", entity.Id);
+        }
+
+        Task<List<string>> UploadBatchAsync() => PictureUploadLimiter.UploadAsync(
+            () => ossService.UploadPicturesAsync(OpenPictures()), DiscardStagedAsync, request.HttpContext.RequestAborted);
+
         string resultId;
         if (questionId is Guid existingId)
         {
@@ -301,26 +320,10 @@ public static class QuestionEndpoints
             var updated = await service.UpdateWithPicturesAsync(entity, content, async () =>
             {
                 if (pictures.Count == 0) return null;
-                var paths = await PictureUploadLimiter.MeasureStorageAsync(() => ossService.UploadPicturesAsync(OpenPictures()));
+                var paths = await UploadBatchAsync();
                 return paths.Count > 0 ? paths : null;
             }, pictures.Count == 0 ? null : pictures.Count, questionPayload.PictureWidthsMm,
                 uploads.OverlapReplacements ? DiscardStagedAsync : null, request.HttpContext.RequestAborted);
-
-            async Task DiscardStagedAsync(IReadOnlyList<string> paths)
-            {
-                // Only the unique objects from this attempt can be compensated.
-                var owned = paths.Where(QuestionUploadKey.IsExclusiveUpload).ToArray();
-                if (owned.Length == 0) return;
-                try
-                {
-                    if (await ossService.DeletePicturesAsync(owned) == owned.Length) return;
-                }
-                catch (Exception)
-                {
-                    // Preserve the original conflict or validation failure.
-                }
-                logger.LogWarning("Staged picture cleanup failed for question {QuestionId}", existingId);
-            }
 
             if (!updated.Updated)
                 throw new EntityNotFoundException("Question", questionPayload.Id!);
@@ -346,7 +349,7 @@ public static class QuestionEndpoints
         else
         {
             var uploadedPaths = pictures.Count > 0
-                ? await PictureUploadLimiter.MeasureStorageAsync(() => ossService.UploadPicturesAsync(OpenPictures()))
+                ? await UploadBatchAsync()
                 : new List<string>();
             var (created, _) = await service.AddAsync(
                 userId, entity, content, uploadedPaths, subject, grade, questionPayload.PictureWidthsMm);

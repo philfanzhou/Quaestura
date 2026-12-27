@@ -237,6 +237,8 @@ in a different order than they started. Replacements are serialized at persisten
 and the last committed edit determines the current pictures. The server checks image
 references against the latest content before saving. A concurrent delete or conflicting
 classification can still reject an edit after its private files have been uploaded.
+After a disconnect during an upload, the server attempts to remove the completed
+files from that create or edit before handing them to persistence.
 A disconnected request can be canceled while waiting for admission, reading the
 question or waiting to persist staged files. Once handed to persistence an edit can
 still commit. Reload the question before retrying after a timeout.

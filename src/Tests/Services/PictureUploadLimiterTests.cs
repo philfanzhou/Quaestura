@@ -8,6 +8,30 @@ namespace Quaestura.Tests.Services;
 
 public sealed class PictureUploadLimiterTests
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task DisconnectBeforePersistenceDiscardsOnlyCompletedUploads(bool cancelBeforeWrite)
+    {
+        using var request = new CancellationTokenSource();
+        if (cancelBeforeWrite) request.Cancel();
+        var count = 0;
+        var cleaned = new List<string>();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => PictureUploadLimiter.UploadAsync(() =>
+        {
+            count++;
+            request.Cancel();
+            return Task.FromResult<List<string>>(["new"]);
+        }, paths =>
+        {
+            cleaned.AddRange(paths);
+            return Task.CompletedTask;
+        }, request.Token));
+        Assert.Equal(cancelBeforeWrite ? 0 : 1, count);
+        if (cancelBeforeWrite) Assert.Empty(cleaned);
+        else Assert.Equal("new", Assert.Single(cleaned));
+    }
+
     [Fact]
     public async Task TwoWritersCanOverlapWithoutOccupyingTheLastSlot()
     {

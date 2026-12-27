@@ -231,6 +231,18 @@ An omitted, null, empty or whitespace-only `id` creates a question. Any other va
 }
 ```
 
+Read the updated question after replacing pictures. Previous URLs for replaced, exclusively owned
+uploads can stop working as soon as the edit commits. Concurrent uploads can finish
+in a different order than they started. Replacements are serialized at persistence,
+and the last committed edit determines the current pictures. The server checks image
+references against the latest content before saving. A concurrent delete or conflicting
+classification can still reject an edit after its private files have been uploaded.
+After a disconnect during an upload, the server attempts to remove the completed
+files from that create or edit before handing them to persistence.
+A disconnected request can be canceled while waiting for admission, reading the
+question or waiting to persist staged files. Once handed to persistence an edit can
+still commit. Reload the question before retrying after a timeout.
+
 Supply optional `pictureWidthsMm` in multipart `question` JSON with one number per uploaded file, in upload order. The default for new or replacement files is 60 mm each. Legacy entries containing a path alone also use 60 mm. Existing numeric widths remain unchanged. The valid range is 1–182 mm inclusive. Edits without new files preserve the stored pictures and widths. Omit the widths on such edits. The old question-level `width` and `height` fields have been retired.
 
 The example uses five multipart pictures in upload order. In a rich stem or any option,
@@ -262,7 +274,7 @@ lists and `plain` for an unmarked stem. Answers and explanations remain per ques
 - 422 `QUAESTURA_QUESTION_WOULD_BE_EMPTY` — the edit would remove the last nonblank stem or picture from a question. The entire edit is rejected. An omitted or null stem keeps the stored text, and omitting picture files keeps the existing pictures. An already empty question remains editable.
 - 422 `QUAESTURA_QUESTION_CLASSIFICATION_CONFLICT` — a change of subject or grade conflicts with one or more bound knowledge points. The Problem Details field `conflictingKnowledgePoints` lists every conflicting point in ID order. Each entry has `id`, `name`, `subject` and `grade`. A point with an unspecified subject or grade reports null for that field.
 
-For example, moving a question to grade 8 while it still references a grade 7 point returns a conflict entry such as `{"id":"10000000-0000-0000-0000-000000000001","name":"Angles","subject":2,"grade":7}`. The rejected edit preserves the entire question, including its content, answers, pictures and bindings. Replacement pictures are only uploaded after this check. Editing without changing the classification continues to work even for historical mismatches. The service never automatically removes bindings during an edit.
+For example, moving a question to grade 8 while it still references a grade 7 point returns a conflict entry such as `{"id":"10000000-0000-0000-0000-000000000001","name":"Angles","subject":2,"grade":7}`. The rejected edit preserves the entire question, including its content, answers, pictures and bindings. A request to change the subject or grade uploads pictures only after the conflict check. An unchanged classification at preflight is checked again under the row lock if another writer changes it during upload. Editing without changing the classification continues to work even for historical mismatches. The service never automatically removes bindings during an edit.
 
 #### DELETE `/admin/questions/{id}`
 

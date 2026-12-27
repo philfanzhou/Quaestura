@@ -122,7 +122,71 @@ In production, the following keys are injected through Consul KV (prefix `config
 | `PostgreSql:Password` | PostgreSQL password |
 | `Database:Name` | Database name (default `quaestura`) |
 
+Set a private pool budget per replica. For instance, `Database__Pool__MaximumSize=6`,
+`Database__Pool__MinimumSize=0` and `Database__ApplicationName=Quaestura` cap one
+pooled data source at six connections and identify it in pg_stat_activity. Include
+replicas, rollout overlap and other services before choosing the limit. Verify
+pooling is enabled in startup diagnostics. Disabling it bypasses this cap.
+Other optional integer settings under `Database:Pool` are `IdleLifetimeSeconds`,
+`PruningIntervalSeconds`, `ConnectionLifetimeSeconds`, `ConnectionTimeoutSeconds`
+and `CommandTimeoutSeconds`. Explicit settings override connection string values.
+With shared PostgreSQL settings, only pool, timeout and application name settings
+carry over from the fallback. Invalid pool settings fail startup.
+
+Each service process can retain up to eight idle EF Core contexts for reuse.
+This limit controls cached context instances only. In-flight requests can use
+additional contexts. Physical sessions remain subject to the Npgsql budget above.
+The context contains no per-user state. If adding tenant or request-specific fields,
+reset them between leases or remove pooling before rollout.
+
 ### 2.2 Object storage
+
+The upload writer streams signed requests to the internal endpoint using the AWS S3
+SDK with path-style addressing. The writer signs the payload hash and requests
+extra checksums only when required by S3. Set `Oss:Region` if the signing region differs from
+`us-east-1`. Provision the bucket first. A missing bucket triggers one creation check
+and retry for seekable streams. The MinIO client still signs public reads and removes
+objects. An interrupted batch attempts to remove completed private question uploads
+before returning the error. Cleanup is best effort and cannot recover a process crash.
+Check a multi-picture create, read and delete after rollout. Revert the image to
+restore the prior writer. No schema or object conversion is required.
+
+
+After multipart parsing, each instance admits at most half of its configured database pool
+(rounded down, minimum one and maximum four) to picture validation and persistence at once.
+One question can occupy two slots when at least three are available. Smaller pools
+keep a single writer per question. Admission uses fixed stripes, so unrelated IDs may
+occasionally share this limit. Each question upload form part above 32 KiB can spill
+to the ASP.NET temporary directory. Provision writable disk and monitor free space.
+Requests waiting for admission have already parsed their forms.
+
+With overlapping uploads enabled, fresh PostgreSQL edits that keep the subject and grade
+validate the proposed picture references before writing new private keys outside a database
+transaction. Persistence takes the question row lock and validates the latest state again.
+A concurrent delete or conflict before the keys reach persistence triggers best-effort
+cleanup of this request's staged files. A crash or uncertain commit can leave unused
+objects. Never delete a key based on a timeout alone. Classification changes, tracked
+entities and caller-owned transactions retain the locked upload path. Budget PostgreSQL
+sessions across all pools and replicas.
+
+Use the `Quaestura.Pictures` .NET meter to distinguish contention from object writes.
+The `quaestura.picture.wait` histogram measures time to admission for successful
+acquisitions, including waits for a same-question slot. The
+`quaestura.picture.storage_write` histogram measures the storage call for a whole
+batch, including failures. Both use milliseconds without key or user labels.
+Compare them with connection checkout latency and host CPU before changing pool
+size. Monitor unsuccessful staging cleanup and verify concurrent replacements,
+classification conflicts and deletion during an upload. A slow storage call can
+still extend the locked fallback path. Roll back the service image to restore
+single-writer admission and the previous multipart buffer threshold. No database
+migration is needed.
+
+New question uploads use unique `qv2_` filenames under `questions/`. After a replacement commits,
+the API attempts to delete superseded objects created by this convention. It leaves historical
+keys and keys retained in the new list untouched. Cleanup failures are logged without rolling back
+the saved question. Monitor bucket growth and failed cleanup logs. Deleting an object does not
+immediately reclaim the bytes of its SeaweedFS volume. Account for compaction and free writable
+volumes when sizing the store. No historical sweep is part of this change.
 
 ```json
 {
@@ -449,3 +513,21 @@ Process-local sessions are lost and users sign in again; never run Down or remov
 Existing explicit Bearer API clients and issued tokens remain compatible through original expiry.
 Playwright is a dev-only dependency; no Chromium or test fixture ships in the runtime image.
 Fake-provider browser tests do not substitute for actual SignaCore image acceptance.
+
+## Pool budget in the launch script
+
+Export `Database__Pool__MaximumSize`, `Database__Pool__MinimumSize` and
+`Database__ApplicationName` per service before calling `start.sh`.
+For example, a maximum of 6 and minimum of 0 allow one pooled data source per
+replica to use up to six physical sessions. Include all replicas and rollout
+overlap in the server budget. The script accepts positive maxima and nonnegative
+minima in decimal without leading zeros (up to nine digits). Set both together.
+Confirm pooling is enabled and inspect the effective settings at startup and in
+`pg_stat_activity`. Unset these variables and recreate the container with its
+previous configuration to roll back.
+
+The script also passes through the optional `Database__Pool__IdleLifetimeSeconds`
+and `Database__Pool__PruningIntervalSeconds`. Use positive decimal integers up
+to nine digits. Configure them together, for example 60 and 5. The idle lifetime
+must cover the pruning interval. Verify session counts and connection checkout
+latency after a burst. Restore the previous settings to roll back.

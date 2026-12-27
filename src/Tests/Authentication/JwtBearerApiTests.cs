@@ -106,8 +106,8 @@ public sealed class QuaesturaApiFactory : WebApplicationFactory<Program>
             // remove it too, or the Npgsql and InMemory providers are both configured.
             services.RemoveAll<DbContextOptions<QuaesturaDbContext>>();
             services.RemoveAll<IDbContextOptionsConfiguration<QuaesturaDbContext>>();
-            services.AddDbContext<QuaesturaDbContext>(options =>
-                options.UseInMemoryDatabase(_databaseName));
+            services.AddDbContextPool<QuaesturaDbContext>(options =>
+                options.UseInMemoryDatabase(_databaseName), poolSize: 8);
             services.PostConfigure<JwtBearerOptions>(
                 JwtBearerDefaults.AuthenticationScheme,
                 options =>

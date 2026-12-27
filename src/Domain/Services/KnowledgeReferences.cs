@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using Quaestura.Database;
@@ -22,27 +23,37 @@ internal static class KnowledgeReferences
     }
 
     public static async Task<T> ChangeAsync<T>(QuaesturaDbContext db, Guid questionId,
-        Guid[]? knowledgeIds, Func<Task<T>> change)
+        Guid[] knowledgeIds, Func<Task<T>> change, CancellationToken ct = default)
     {
         if (!db.Database.IsNpgsql()) return await change();
 
-        await using var transaction = db.Database.CurrentTransaction == null
-            ? await db.Database.BeginTransactionAsync()
-            : null;
-
-        // Stabilize this question's bindings first. Different questions can share points;
-        // lock those points in the same order before checking for remaining references.
-        await db.Database.ExecuteSqlInterpolatedAsync(
-            $"SELECT id FROM question WHERE id = {questionId} FOR UPDATE");
-        knowledgeIds ??= await db.QuestionKnowledges.Where(r => r.QuestionId == questionId)
-            .Select(r => r.KnowledgeId).ToArrayAsync();
-        if (knowledgeIds.Length > 0)
+        return await InTransactionAsync(db, async () =>
+        {
+            // Stabilize this question's bindings first. Different questions can share points;
+            // lock those points in the same order before checking for remaining references.
             await db.Database.ExecuteSqlInterpolatedAsync(
-                $"SELECT id FROM knowledge WHERE id = ANY({knowledgeIds}) ORDER BY id FOR UPDATE");
+                $"SELECT id FROM question WHERE id = {questionId} FOR UPDATE", ct);
+            await LockPointsAsync(db, knowledgeIds);
+            ct.ThrowIfCancellationRequested();
+            return await change();
+        }, ct);
+    }
 
+    public static async Task<T> InTransactionAsync<T>(QuaesturaDbContext db, Func<Task<T>> change, CancellationToken ct = default)
+    {
+        await using var transaction = db.Database.IsNpgsql() && db.Database.CurrentTransaction == null
+            ? await db.Database.BeginTransactionAsync(ct)
+            : null;
         var result = await change();
         if (transaction != null) await transaction.CommitAsync();
         return result;
+    }
+
+    private static async Task LockPointsAsync(QuaesturaDbContext db, Guid[] ids)
+    {
+        if (ids.Length > 0 && db.Database.IsNpgsql())
+            await db.Database.ExecuteSqlInterpolatedAsync(
+                $"SELECT id FROM knowledge WHERE id = ANY({ids}) ORDER BY id FOR UPDATE");
     }
 
     public static async Task RemoveBindingsAsync(QuaesturaDbContext db, Guid questionId)
@@ -51,6 +62,9 @@ internal static class KnowledgeReferences
         if (relations.Count == 0) return;
 
         var ids = relations.Select(r => r.KnowledgeId).ToArray();
+        // The caller already holds the question lock. Reuse the bindings read for
+        // deletion and keep the ordered point locks before checking other references.
+        await LockPointsAsync(db, ids);
         var unused = await db.Knowledges.Where(k => ids.Contains(k.Id)
             && !k.QuestionKnowledges.Any(r => r.QuestionId != questionId)).ToListAsync();
         foreach (var knowledge in unused) SetReferenced(db, knowledge, false);

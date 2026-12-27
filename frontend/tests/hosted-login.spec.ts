@@ -186,3 +186,18 @@ test('real Host: an unknown opaque Cookie requires explicit reauthentication', a
   await page.reload()
   await expect(page.getByRole('button', { name: '使用 SignaCore 登录' })).toBeEnabled()
 })
+
+test('real Host: manage callback administrators and protect the last account', async ({ page }) => {
+  await login(page)
+  await page.getByRole('link', { name: '管理员授权' }).click()
+  page.on('dialog', dialog => dialog.accept())
+  await page.getByRole('button', { name: '将当前账号设为首位管理员' }).click()
+  await expect(page.getByRole('button', { name: '移除', exact: true })).toBeDisabled()
+  await page.getByPlaceholder('SignaCore 用户 ID').fill('synthetic-next')
+  await page.getByRole('button', { name: '添加管理员' }).click()
+  await expect(page.getByText('synthetic-next')).toBeVisible()
+  await page.reload()
+  await page.getByRole('listitem').filter({ hasText: 'synthetic-next' }).getByRole('button').click()
+  await expect(page.getByText('synthetic-next')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '移除', exact: true })).toBeDisabled()
+})

@@ -246,7 +246,8 @@ Inject the secret through environment or Consul, never the image or committed fi
 The independent role callback remains `<Quaestura address reachable from SignaCore>/admin/auth/callback`.
 Its address must satisfy SignaCore's `Callback:AllowedDomains`, `Callback:RequireHttps`, and
 `Callback:AllowPrivateAddresses` policy. It receives `user_id`; the case-insensitive whitelist
-`AdminPortal:AdminUserIds` (`AdminPortal__AdminUserIds__0`, `__1`, etc.) issues the admin role.
+in PostgreSQL issues the admin role. Use `AdminPortal:AdminUserIds` (`AdminPortal__AdminUserIds__0`,
+`__1`, etc.) only for bootstrap. See [roster recovery](#administrator-roster-recovery).
 It is separate from GET `/admin/auth/oidc/callback` and does not return tokens.
 
 For a persistent role callback, set `ttlSeconds` to `-1` when creating the
@@ -531,3 +532,22 @@ and `Database__Pool__PruningIntervalSeconds`. Use positive decimal integers up
 to nine digits. Configure them together, for example 60 and 5. The idle lifetime
 must cover the pruning interval. Verify session counts and connection checkout
 latency after a burst. Restore the previous settings to roll back.
+
+## Administrator roster recovery
+
+Back up the entire PostgreSQL database and question object bucket before upgrading.
+Allow the application to create the separate `quaestura_control` schema. Keep the previous
+environment or Consul list for the first startup. After the catalog migration gate, one
+transaction seeds the effective list if empty. Check the administrator page against the old
+list and remove obsolete bootstrap entries. The menu requires a verified hosted admin session.
+An independently authorized hosted administrator can register their own subject in an empty
+roster. Editing a populated roster also requires current membership.
+
+Restore all schemas, question objects and the original identity subjects in isolation.
+Keep the issuer, audience and application registration. Provision new database and object
+credentials, a replacement OIDC client secret and fresh cookie protection. Remove old
+sessions and require fresh sign-in. The roster and audit survive without the old configuration
+file or keys. Verify a permitted and denied callback, hosted sign-in and an authenticated image
+read before reopening. Reconcile grants and revocations after the snapshot. Already issued
+tokens and sessions may retain their role until expiry. To roll back, copy the current list
+into the old deployment inputs before running the previous image. Leave the control schema intact.

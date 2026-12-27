@@ -233,3 +233,10 @@ docker build -t quaestura:latest .
 - Removed dead code: unused singleton exports in the 3 API files, a dead import in QuestionView, the unused ErrorResponse type, and the half-finished tree-props in KnowledgeView
 - Unified the API timeout to 20000ms
 - Kept vue-router (history mode, 3 routes)
+
+## Administrator grants
+
+The protected `/administrators` view uses the shared cookie and CSRF client. Confirm a change
+to one SignaCore subject at a time. Reload after a conflict or an uncertain response.
+Only an already authorized administrator can claim the first entry for their own subject.
+The server also enforces the last-administrator guard.

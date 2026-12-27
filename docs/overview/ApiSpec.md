@@ -846,7 +846,7 @@ Role callback invoked by SignaCore while it issues a token for the Quaestura app
 }
 ```
 
-`roles` is `["admin"]` when `user_id` is listed in `AdminPortal:AdminUserIds` (case-insensitive); otherwise, including a missing body or empty `user_id`, it is `[]`.
+`roles` is `["admin"]` when `user_id` is listed in the PostgreSQL administrator roster (case-insensitive); otherwise, including a missing body or empty `user_id`, it is `[]`.
 
 ### 2.7 Health probes `/health/live`, `/health/ready`, `/health`
 
@@ -1047,3 +1047,13 @@ A static diagram needs only one viewBox. For responsive diagrams, provide five d
 Each layer's width and height are in millimeters. Heights must match the metadata and be at most 230 mm. The outer height/width ratio must accommodate the tallest ratio. Keep the height list only on the root and all presentation attributes inside the five layers. Omit CSS when authoring. The server generates the width switches at 45, 55, 70 and 90 mm, choosing the wider layout on ties. Renderers can select that layer directly and use its own aspect ratio to avoid excess whitespace. Letter size between design widths scales with the selected drawing.
 
 Upgrade worksheet renderers before uploading SVGs. No schema, key or configuration change is needed. Replacing an existing file still changes its picture key. Retain originals and account for draft overrides before replacing pictures. Restore compatible raster references before rolling back the renderer. Published PDFs remain unchanged.
+
+## Administrator roster
+
+`GET /admin/administrators` returns `{revision, userIds, actor}`. POST to the same route with
+`{revision, userId, grant}` to add or remove one subject and return the new roster.
+Both require a hosted administrator session and current membership for populated rosters.
+POST also requires the existing CSRF header. The initial self-grant requires an independently
+authorized administrator. A bearer alone cannot manage grants. A stale revision, duplicate
+grant, invalid subject or removal of the final administrator returns 409. Refresh before retrying.
+The callback wire format and case-insensitive matching are unchanged.

@@ -31,6 +31,12 @@ const router = createRouter({
       meta: { title: '知识点管理' },
     },
     {
+      path: '/administrators',
+      name: 'administrators',
+      component: () => import('../views/AdministratorsView.vue'),
+      meta: { title: '管理员授权' },
+    },
+    {
       path: '/tags',
       name: 'tags',
       component: () => import('../views/TagView.vue'),

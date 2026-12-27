@@ -166,8 +166,9 @@ never transmitted or recorded an obsolete body, or that a disconnected client re
 
 The independent **POST `/admin/auth/callback`** remains anonymous and accepts SignaCore's
 `{"user_id":"..."}` contract. It returns `{"roles":["admin"]}` for a case-insensitive match in
-`AdminPortal:AdminUserIds`, otherwise `{"roles":[]}`. `userId` does not bind. Configure the whitelist
-with `AdminPortal__AdminUserIds__0`, `__1`, etc. via environment or Consul. Its grant event never
+the PostgreSQL administrator roster, otherwise `{"roles":[]}`. `userId` does not bind. An empty
+roster accepts an initial list from `AdminPortal__AdminUserIds__0`, `__1`, etc. via environment or Consul.
+A populated roster takes precedence over all previous bootstrap entries. Its grant event never
 logs the user identifier. This callback never returns a token or grants privileges by itself;
 caller authentication and enumeration protection remain outside its contract. It is distinct
 from the GET OIDC callback. Formats are in [ApiSpec §2.6](../overview/ApiSpec.md#26-admin-authentication-adminauth).

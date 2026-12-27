@@ -83,7 +83,8 @@ builder.Services.AddAuthorizationBuilder().AddPolicy(KnowledgeChangeEndpoints.Re
     policy.RequireAuthenticatedUser().RequireRole("admin").RequireAssertion(context =>
         context.Resource is HttpContext http && http.Items.ContainsKey(AdminOidcSessionMiddleware.VerifiedSession)));
 
-// The independent role issuance callback retains its original whitelist.
+builder.Services.AddSingleton<AdministratorStore>();
+builder.Services.AddSingleton<IAdministratorReader>(sp => sp.GetRequiredService<AdministratorStore>());
 builder.Services.Configure<AdminPortalOptions>(config.GetSection(AdminPortalOptions.SectionName));
 
 // Add Swagger
@@ -220,6 +221,11 @@ using (logContext.BeginScope(app.Logger))
                 throw;
             }
         }
+        var legacy = scope.ServiceProvider.GetRequiredService<Microsoft.Extensions.Options.IOptions<AdminPortalOptions>>();
+        await scope.ServiceProvider.GetRequiredService<AdministratorStore>().InitializeAsync(
+            dbContext.Database.IsRelational() ? dbContext.Database.GetConnectionString()
+                ?? throw new InvalidOperationException("Missing control database.") : null,
+            legacy.Value.AdminUserIds, stopping);
     }
 
     // OSS connectivity check

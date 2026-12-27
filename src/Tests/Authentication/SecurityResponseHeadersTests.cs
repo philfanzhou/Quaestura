@@ -10,9 +10,9 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
+using System.Threading;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Quaestura.Service.Options;
+using Quaestura.Database;
 using ServiceMantle;
 using Xunit;
 
@@ -100,7 +100,7 @@ public sealed class SecurityResponseHeadersTests : IClassFixture<QuaesturaApiFac
     {
         using var factory = _baseFactory.WithWebHostBuilder(builder =>
             builder.ConfigureTestServices(services => services.Replace(
-                ServiceDescriptor.Singleton<IOptions<AdminPortalOptions>>(new ThrowingPortalOptions()))));
+                ServiceDescriptor.Singleton<IAdministratorReader>(new ThrowingRoster()))));
         using var client = factory.CreateClient();
         using var response = await client.PostAsync("/admin/auth/callback", Json("{\"user_id\":\"synthetic-probe-user\"}"));
         response.StatusCode.Should().Be(HttpStatusCode.InternalServerError);
@@ -269,9 +269,9 @@ public sealed class SecurityResponseHeadersTests : IClassFixture<QuaesturaApiFac
 
     private static StringContent Json(string json) => new(json, Encoding.UTF8, "application/json");
 
-    private sealed class ThrowingPortalOptions : IOptions<AdminPortalOptions>
+    private sealed class ThrowingRoster : IAdministratorReader
     {
-        public AdminPortalOptions Value => throw new InvalidOperationException("security-probe failure");
+        public Task<AdministratorRoster> ReadAsync(CancellationToken ct) => throw new InvalidOperationException("security-probe failure");
     }
 
     private sealed class HangingState

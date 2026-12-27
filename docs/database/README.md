@@ -210,3 +210,13 @@ Generated automatically by `IOssService` when pictures are uploaded (`UploadMany
 ### Bucket namespace
 
 The `OssBucket.Questions` constant isolates question-bank images from other services' object storage.
+
+## Administrator controls
+
+`AdministratorStore.InitializeAsync` owns the additive PostgreSQL migration in the
+`quaestura_control` schema, separate from the verified public EF catalog. A transaction-scoped
+advisory lock serializes initialization. The singleton `administrators` stores a UUID revision
+and a case-insensitively deduplicated text array. Each accepted change atomically writes
+`administrator_audit` with the revision, time, actor, target subject and grant decision.
+Restrict access to both tables and include them in full backups. A failed database read
+cannot fall back to an obsolete bootstrap list.

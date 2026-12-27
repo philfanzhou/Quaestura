@@ -15,6 +15,7 @@ public sealed class KnowledgeReferenceTests(PostgreSqlMigrationFixture fixture)
     [Theory]
     [InlineData("replace")]
     [InlineData("delete")]
+    [InlineData("disconnect")]
     [InlineData("change-content")]
     [InlineData("change-classification")]
     public async Task StagedPicturesRevalidateAgainstTheLatestCommit(string action)
@@ -32,6 +33,7 @@ public sealed class KnowledgeReferenceTests(PostgreSqlMigrationFixture fixture)
             Question Edit() => new() { Id = item.Id, Grade = 7, Subject = 2 };
             await using var first = fixture.CreateContext(database);
             await using var second = fixture.CreateContext(database);
+            using var request = new CancellationTokenSource();
             var discarded = new List<string>();
             var uploads = 0;
             var other = new QuestionService(second);
@@ -41,7 +43,8 @@ public sealed class KnowledgeReferenceTests(PostgreSqlMigrationFixture fixture)
                 Assert.Null(first.Database.CurrentTransaction);
                 Assert.Equal(System.Data.ConnectionState.Closed, first.Database.GetDbConnection().State);
                 // This writer can finish before the first storage call returns.
-                if (action == "delete")
+                if (action == "disconnect") request.Cancel();
+                else if (action == "delete")
                 {
                     Assert.True(await other.DeleteAsync(item.Id));
                 }
@@ -74,8 +77,10 @@ public sealed class KnowledgeReferenceTests(PostgreSqlMigrationFixture fixture)
                 {
                     discarded.AddRange(paths);
                     return Task.CompletedTask;
-                });
-            if (action == "change-content")
+                }, ct: request.Token);
+            if (action == "disconnect")
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(() => pending);
+            else if (action == "change-content")
                 await Assert.ThrowsAsync<InvalidQuestionPresentation>(() => pending);
             else if (action == "change-classification")
                 await Assert.ThrowsAsync<QuestionClassificationConflict>(() => pending);

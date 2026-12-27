@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using Quaestura.Database;
@@ -16,9 +17,9 @@ public sealed record QuestionEditResult(bool Updated, IReadOnlyList<string> Reti
 public interface IQuestionService
 {
     Task<(Question question, QuestionContent? content)> AddAsync(string userId, Question entity, QuestionContent? content, List<string> picturePaths, int subject, int grade, decimal[]? widths = null);
-    Task<(Question question, QuestionContent? content)?> GetAsync(Guid id);
+    Task<(Question question, QuestionContent? content)?> GetAsync(Guid id, CancellationToken ct = default);
     Task<QuestionEditResult> UpdateWithPicturesAsync(Question entity, QuestionContent? content, Func<Task<List<string>?>> getPicturePaths, int? replacementCount = null, decimal[]? widths = null,
-        Func<IReadOnlyList<string>, Task>? discardStagedAsync = null);
+        Func<IReadOnlyList<string>, Task>? discardStagedAsync = null, CancellationToken ct = default);
     Task<List<QuestionWithContent>> GetByIdsAsync(List<Guid> ids);
     Task<bool> DeleteAsync(Guid id);
     Task<List<string>?> DeleteWithPicturesAsync(Guid id);
@@ -63,17 +64,18 @@ public class QuestionService : IQuestionService
         return (entity, content);
     }
 
-    public async Task<(Question question, QuestionContent? content)?> GetAsync(Guid id)
+    public async Task<(Question question, QuestionContent? content)?> GetAsync(Guid id, CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
         // FindAsync can also resolve pending, unsaved entities in a reused unit of work.
         if (_dbContext.Questions.Local.FindEntry(id) != null ||
             _dbContext.QuestionContents.Local.FindEntry(id) != null)
         {
-            var tracked = await _dbContext.Questions.FindAsync(id);
-            return tracked == null ? null : (tracked, await _dbContext.QuestionContents.FindAsync(id));
+            var tracked = await _dbContext.Questions.FindAsync([id], ct);
+            return tracked == null ? null : (tracked, await _dbContext.QuestionContents.FindAsync([id], ct));
         }
 
-        var row = await WithContent(id).SingleOrDefaultAsync();
+        var row = await WithContent(id).SingleOrDefaultAsync(ct);
         return row == null ? null : (row.Question, row.Content);
     }
 
@@ -86,8 +88,9 @@ public class QuestionService : IQuestionService
 
     public async Task<QuestionEditResult> UpdateWithPicturesAsync(Question entity, QuestionContent? content,
         Func<Task<List<string>?>> getPicturePaths, int? replacementCount = null, decimal[]? widths = null,
-        Func<IReadOnlyList<string>, Task>? discardStagedAsync = null)
+        Func<IReadOnlyList<string>, Task>? discardStagedAsync = null, CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
         var outerTransaction = _dbContext.Database.CurrentTransaction != null;
         // Only stage fresh request-owned files. Classification changes always follow
         // the original locked path, including the knowledge point conflict check.
@@ -104,13 +107,14 @@ public class QuestionService : IQuestionService
                 row.Content.Content,
                 row.Content.Options,
                 row.Content.Sources
-            }).SingleOrDefaultAsync();
+            }).SingleOrDefaultAsync(ct);
             if (snapshot == null) return new(false, []);
             if (snapshot.Subject == entity.Subject && snapshot.Grade == entity.Grade)
             {
                 QuestionPresentation.Validate(content?.ContentFormat ?? snapshot.ContentFormat,
                     content?.Content ?? snapshot.Content, content?.Options ?? snapshot.Options,
                     content?.Sources ?? snapshot.Sources, replacementCount.Value);
+                ct.ThrowIfCancellationRequested();
                 staged = await getPicturePaths();
                 if (staged == null || staged.Count != replacementCount.Value)
                 {
@@ -124,6 +128,7 @@ public class QuestionService : IQuestionService
         // delete, reclassification or new image reference can invalidate the preflight.
         Task<List<string>?> TakeStagedAsync()
         {
+            ct.ThrowIfCancellationRequested();
             var paths = staged;
             // Never delete a key after handing it to persistence. A failed commit
             // acknowledgement does not tell us whether the transaction committed.
@@ -133,9 +138,12 @@ public class QuestionService : IQuestionService
 
         try
         {
+            // Complete or compensate an in-flight PUT. Once persistence owns the
+            // paths, allow the transaction to finish even if the client disconnects.
+            ct.ThrowIfCancellationRequested();
             var result = await KnowledgeReferences.ChangeAsync(_dbContext, entity.Id, [],
                 () => ApplyEditAsync(entity, content, staged == null ? getPicturePaths : TakeStagedAsync,
-                    replacementCount, widths));
+                    replacementCount, widths), outerTransaction ? default : ct);
             // A caller-owned transaction can still roll back the edit.
             return outerTransaction ? result with { RetiredPictures = [] } : result;
         }

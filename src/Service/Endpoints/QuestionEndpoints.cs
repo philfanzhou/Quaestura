@@ -115,9 +115,11 @@ public static class QuestionEndpoints
     private static async Task<IResult> GetQuestion(
         Guid id,
         IQuestionService service,
-        IOssQuestionService ossService)
+        IOssQuestionService ossService,
+        CancellationToken ct)
     {
-        var result = await service.GetAsync(id);
+        var result = await service.GetAsync(id, ct);
+        ct.ThrowIfCancellationRequested();
         if (result == null)
             throw new EntityNotFoundException("Question", id.ToString());
 
@@ -302,7 +304,7 @@ public static class QuestionEndpoints
                 var paths = await PictureUploadLimiter.MeasureStorageAsync(() => ossService.UploadPicturesAsync(OpenPictures()));
                 return paths.Count > 0 ? paths : null;
             }, pictures.Count == 0 ? null : pictures.Count, questionPayload.PictureWidthsMm,
-                uploads.OverlapReplacements ? DiscardStagedAsync : null);
+                uploads.OverlapReplacements ? DiscardStagedAsync : null, request.HttpContext.RequestAborted);
 
             async Task DiscardStagedAsync(IReadOnlyList<string> paths)
             {

@@ -237,6 +237,9 @@ in a different order than they started. Replacements are serialized at persisten
 and the last committed edit determines the current pictures. The server checks image
 references against the latest content before saving. A concurrent delete or conflicting
 classification can still reject an edit after its private files have been uploaded.
+A disconnected request can be canceled while waiting for admission, reading the
+question or waiting to persist staged files. Once handed to persistence an edit can
+still commit. Reload the question before retrying after a timeout.
 
 Supply optional `pictureWidthsMm` in multipart `question` JSON with one number per uploaded file, in upload order. The default for new or replacement files is 60 mm each. Legacy entries containing a path alone also use 60 mm. Existing numeric widths remain unchanged. The valid range is 1–182 mm inclusive. Edits without new files preserve the stored pictures and widths. Omit the widths on such edits. The old question-level `width` and `height` fields have been retired.
 

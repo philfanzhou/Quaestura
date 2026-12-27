@@ -21,6 +21,15 @@ public class QuestionServiceAdditionalTests : TestBase
     }
 
     [Fact]
+    public async Task DisconnectedReaderStopsEvenForTrackedQuestions()
+    {
+        var question = new Question();
+        _dbContext.Questions.Add(question);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            _questionService.GetAsync(question.Id, new CancellationToken(canceled: true)));
+    }
+
+    [Fact]
     public async Task PictureReplacementRetiresOnlyExclusiveFilesFromThePreviousVersion()
     {
         static string Upload() => $"questions/2026/01/05/{Guid.NewGuid():N}/0_qv2_{Guid.NewGuid():N}.jpg";

@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using Quaestura.Database;
@@ -22,7 +23,7 @@ internal static class KnowledgeReferences
     }
 
     public static async Task<T> ChangeAsync<T>(QuaesturaDbContext db, Guid questionId,
-        Guid[] knowledgeIds, Func<Task<T>> change)
+        Guid[] knowledgeIds, Func<Task<T>> change, CancellationToken ct = default)
     {
         if (!db.Database.IsNpgsql()) return await change();
 
@@ -31,16 +32,17 @@ internal static class KnowledgeReferences
             // Stabilize this question's bindings first. Different questions can share points;
             // lock those points in the same order before checking for remaining references.
             await db.Database.ExecuteSqlInterpolatedAsync(
-                $"SELECT id FROM question WHERE id = {questionId} FOR UPDATE");
+                $"SELECT id FROM question WHERE id = {questionId} FOR UPDATE", ct);
             await LockPointsAsync(db, knowledgeIds);
+            ct.ThrowIfCancellationRequested();
             return await change();
-        });
+        }, ct);
     }
 
-    public static async Task<T> InTransactionAsync<T>(QuaesturaDbContext db, Func<Task<T>> change)
+    public static async Task<T> InTransactionAsync<T>(QuaesturaDbContext db, Func<Task<T>> change, CancellationToken ct = default)
     {
         await using var transaction = db.Database.IsNpgsql() && db.Database.CurrentTransaction == null
-            ? await db.Database.BeginTransactionAsync()
+            ? await db.Database.BeginTransactionAsync(ct)
             : null;
         var result = await change();
         if (transaction != null) await transaction.CommitAsync();

@@ -16,7 +16,7 @@ public sealed class QuestionSearch(QuaesturaDbContext db)
         page = Paging.NormalizePage(page);
         size = Paging.NormalizeCappedSize(size);
 
-        var questions = db.Questions.Where(q => q.Subject == subject && q.Grade == grade);
+        var questions = db.Questions.AsNoTracking().Where(q => q.Subject == subject && q.Grade == grade);
         if (tagId.HasValue)
             questions = questions.Where(q => q.QuestionTags.Any(t => t.TagId == tagId.Value));
         if (level is > 0)
@@ -37,7 +37,7 @@ public sealed class QuestionSearch(QuaesturaDbContext db)
 
         var results =
             from question in questions
-            join content in db.QuestionContents on question.Id equals content.QuestionId into contents
+            join content in db.QuestionContents.AsNoTracking() on question.Id equals content.QuestionId into contents
             from content in contents.DefaultIfEmpty()
             orderby question.CreatedAt descending, question.Id
             select new QuestionWithContent { Question = question, Content = content };

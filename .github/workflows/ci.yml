@@ -25,13 +25,13 @@ env:
 
 jobs:
   unit-tests:
-    name: Unit tests shard ${{ matrix.shard }}/2
+    name: Unit tests shard ${{ matrix.shard }}/4
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
@@ -51,13 +51,13 @@ jobs:
       # Each shard discovers the test classes independently and runs only its
       # assignment. Each shard runs in its own process, so the process-wide
       # console-capture collection is isolated, while the PostgreSQL
-      # Testcontainers classes stay together on one shard so the two shards
-      # never start container fixtures concurrently.
+      # Testcontainers classes stay together on one shard so shards never
+      # start container fixtures concurrently.
       - name: Unit tests
         run: >-
           node .github/scripts/run_unit_test_shard.mjs
           --shard ${{ matrix.shard }}
-          --shards 2
+          --shards 4
           --configuration Release
           --results-directory reports
 
@@ -159,14 +159,14 @@ jobs:
           path: reports
           merge-multiple: true
 
-      # Fails closed unless both shards produced passing TRX output whose
+      # Fails closed unless all shards produced passing TRX output whose
       # classes do not overlap and whose counts add up to the full 585-test
       # baseline, with only the known opt-in browser fixture test skipped.
       - name: Verify every discovered test ran exactly once
         if: always()
         run: >-
           node .github/scripts/verify_unit_test_shards.mjs reports
-          --shards 2
+          --shards 4
           --expected-total 585
 
       - name: Upload combined test results

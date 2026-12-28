@@ -11,6 +11,7 @@ import {
   TESTCONTAINERS_CLASSES,
   assignShards,
   buildFilterExpression,
+  loadWeights,
   parseDiscoveredClasses,
 } from './run_unit_test_shard.mjs';
 import { InvalidReport, verify } from './verify_unit_test_shards.mjs';
@@ -164,6 +165,61 @@ test('Testcontainers collections stay together on one shard', () => {
   assert.equal(assigned.length, counts.size);
   assert.equal(new Set(assigned).size, counts.size);
   assert.throws(() => assignShards(new Map([['Ns.A', 1]]), 2, ['Ns.Missing']));
+});
+
+test('weighted shard assignment balances recorded durations and keeps grouped classes together', () => {
+  const counts = new Map();
+  for (const className of TESTCONTAINERS_CLASSES) counts.set(className, 2);
+  counts.set('Ns.Heavy', 1);
+  counts.set('Ns.Medium', 1);
+  counts.set('Ns.Light', 1);
+  const weights = {
+    classes: {
+      ...Object.fromEntries(TESTCONTAINERS_CLASSES.map((className) => [className, 1000])),
+      'Ns.Heavy': 44000,
+      'Ns.Medium': 15000,
+      'Ns.Light': 1000,
+    },
+  };
+  const first = assignShards(counts, 2, TESTCONTAINERS_CLASSES, weights);
+  const second = assignShards(counts, 2, TESTCONTAINERS_CLASSES, weights);
+  assert.deepEqual(first, second);
+  assert.deepEqual(first.map((shard) => shard.weight).sort((left, right) => left - right),
+    [26000, 44000]);
+  const assigned = first.flatMap((shard) => Object.keys(shard.classes)).sort();
+  assert.deepEqual(assigned, [...counts.keys()].sort());
+  assert.equal(first.reduce((sum, shard) => sum + shard.testCount, 0),
+    [...counts.values()].reduce((left, right) => left + right, 0));
+  const containerShards = new Set();
+  for (const shard of first) {
+    for (const className of TESTCONTAINERS_CLASSES) {
+      if (Object.hasOwn(shard.classes, className)) containerShards.add(shard);
+    }
+  }
+  assert.equal(containerShards.size, 1);
+
+  const fallback = assignShards(counts, 2, TESTCONTAINERS_CLASSES, {
+    classes: { 'Ns.Heavy': 1000 },
+  });
+  const fallbackTotal = [...counts.entries()].reduce((sum, [className, count]) => sum
+    + (className === 'Ns.Heavy' ? 1000 : count * 500), 0);
+  assert.equal(fallback.reduce((sum, shard) => sum + shard.weight, 0), fallbackTotal);
+  assert.throws(() => assignShards(counts, 2, TESTCONTAINERS_CLASSES, { classes: { 'Ns.Heavy': -1 } }));
+  assert.throws(() => assignShards(counts, 2, TESTCONTAINERS_CLASSES, { wrong: {} }));
+  assert.throws(() => assignShards(counts, 2, TESTCONTAINERS_CLASSES, { classes: [] }));
+});
+
+test('checked-in unit weights parse as non-negative class durations', () => {
+  const weights = loadWeights(
+    fileURLToPath(new URL('./unit-test-weights.json', import.meta.url)));
+  const entries = Object.entries(weights.classes);
+  assert.equal(entries.length >= 50, true);
+  for (const [className, value] of entries) {
+    assert.match(className, /^Quaestura\.Tests\./);
+    assert.equal(Number.isInteger(value), true);
+    assert.equal(value >= 0, true);
+  }
+  assert.equal(assignShards(new Map([['Quaestura.Tests.A', 1]]), 1, [], weights).length, 1);
 });
 
 test('filter expression combines whole-class filters', () => {

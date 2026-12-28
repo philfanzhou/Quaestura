@@ -198,6 +198,23 @@ public class QuestionServiceAdditionalTests : TestBase
     }
 
     [Fact]
+    public async Task GetByIdsAsync_DuplicateIds_ReturnsQuestionOnce()
+    {
+        var q = new Question { Subject = 1, Grade = 1 };
+        var c = new QuestionContent { Content = "Existing" };
+        var added = await _questionService.AddAsync("user", q, c, new List<string>(), 1, 1);
+
+        var result = await _questionService.GetByIdsAsync(new List<Guid>
+        {
+            added.question.Id, added.question.Id, added.question.Id
+        });
+
+        Assert.Single(result);
+        Assert.Equal(added.question.Id, result[0].Question.Id);
+        Assert.Equal("Existing", result[0].Content?.Content);
+    }
+
+    [Fact]
     public async Task GetAsync_AfterDelete_ReturnsNull()
     {
         var question = new Question { Subject = 1, Grade = 1 };

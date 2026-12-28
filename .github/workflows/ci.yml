@@ -25,32 +25,47 @@ env:
 
 jobs:
   unit-tests:
-    name: Unit tests
+    name: Unit tests shard ${{ matrix.shard }}/2
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
         with:
           global-json-file: global.json
+          cache: true
+          cache-dependency-path: '**/*.csproj'
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 20
 
       - name: Build
         run: dotnet build src/Quaestura.sln --configuration Release
 
+      # Each shard discovers the test classes independently and runs only its
+      # assignment. Each shard runs in its own process, so the process-wide
+      # console-capture collection is isolated, while the PostgreSQL
+      # Testcontainers classes stay together on one shard so the two shards
+      # never start container fixtures concurrently.
       - name: Unit tests
-        run: |
-          dotnet test src/Quaestura.sln \
-            --configuration Release \
-            --no-build \
-            --logger "trx;LogFileName=quaestura-ut.trx" \
-            --results-directory reports
+        run: >-
+          node .github/scripts/run_unit_test_shard.mjs
+          --shard ${{ matrix.shard }}
+          --shards 2
+          --configuration Release
+          --results-directory reports
 
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: unit-test-results
+          name: unit-test-results-shard-${{ matrix.shard }}
           path: reports/
           if-no-files-found: ignore
 
@@ -64,6 +79,8 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
         with:
           global-json-file: global.json
+          cache: true
+          cache-dependency-path: '**/*.csproj'
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
@@ -115,14 +132,51 @@ jobs:
           cache-from: type=registry,ref=ghcr.io/philfanzhou/quaestura:buildcache
 
   # The branch ruleset requires the "Build & Test" check. Keep that check name stable while the
-  # work above runs in parallel, and fail it unless every one of those jobs succeeded.
+  # work above runs in parallel, verify the unit-test shards ran every test exactly once, and
+  # fail it unless every one of those jobs succeeded.
   build-test:
     name: Build & Test
     needs: [unit-tests, frontend-browser, container-image]
     if: always()
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 20
+
+      - name: Verify shard verification self-tests
+        run: node --test .github/scripts/test_unit_test_shards.test.mjs
+
+      - name: Download shard test results
+        if: always()
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: unit-test-results-shard-*
+          path: reports
+          merge-multiple: true
+
+      # Fails closed unless both shards produced passing TRX output whose
+      # classes do not overlap and whose counts add up to the full 585-test
+      # baseline, with only the known opt-in browser fixture test skipped.
+      - name: Verify every discovered test ran exactly once
+        if: always()
+        run: >-
+          node .github/scripts/verify_unit_test_shards.mjs reports
+          --shards 2
+          --expected-total 585
+
+      - name: Upload combined test results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: unit-test-results
+          path: reports/
+          if-no-files-found: ignore
+
       - name: Require all parallel jobs to succeed
         env:
           UNIT_TESTS_RESULT: ${{ needs['unit-tests'].result }}

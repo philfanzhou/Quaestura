@@ -300,8 +300,10 @@ The root [Dockerfile](../../Dockerfile) defines the base images and their tags. 
 
 **Key points**:
 - The build context is the repository root (aligned with the 3-stage build of the `Identity` service)
+- The root `.dockerignore` excludes repository metadata, documentation, `src/Tests`, local build output (`**/bin`, `**/obj`), frontend dependencies, build and browser-test artifacts, and test results, so changes to tests or docs do not invalidate the frontend and backend build cache
 - Stage 1 is independent: a frontend build failure does not pollute the backend image
 - `COPY --from=frontend-build /app/dist .../Host/wwwroot` in stage 2 is the key line that injects the Vite output into the ASP.NET Core default web root
+- The backend stage restores the Host project after copying only the project files, then copies the sources and runs `dotnet publish --no-restore` against the restored assets
 
 ### 3.2 Start
 

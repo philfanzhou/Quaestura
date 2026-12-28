@@ -1,0 +1,19 @@
+# Keep the Docker build context to what the Dockerfile copies: project files,
+# frontend sources, and backend sources without tests or local build output.
+.git
+.github
+.agent
+.claude
+.trae
+.vs
+docs
+src/Tests
+**/bin
+**/obj
+**/TestResults
+**/coverage
+**/wwwroot
+**/node_modules
+frontend/dist
+frontend/test-results
+frontend/playwright-report

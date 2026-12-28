@@ -32,7 +32,7 @@ COPY src/ src/
 # Inject the admin frontend build artifacts into the Host's wwwroot
 COPY --from=frontend-build /app/dist src/Host/wwwroot
 
-RUN dotnet publish "src/Host/Quaestura.Host.csproj" -c $BUILD_CONFIGURATION -o /app/publish /p:UseAppHost=false
+RUN dotnet publish "src/Host/Quaestura.Host.csproj" -c $BUILD_CONFIGURATION -o /app/publish /p:UseAppHost=false --no-restore
 
 # ========== Stage 3: Final Runtime Image ==========
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS final

@@ -1,9 +1,12 @@
 #!/usr/bin/env node
-// Discover test classes, assign deterministic count-balanced shards, and run
-// only this shard. Every test class that shares a PostgreSQL Testcontainers
-// collection is kept in one shard, so splitting the suite never starts those
-// container fixtures concurrently across shards. Process-wide console capture
-// is isolated by the separate dotnet test processes each shard starts.
+// Discover test classes, assign deterministic weighted shards, and run only
+// this shard. Weights are recorded class durations (unit-test-weights.json),
+// so long classes in the process-wide console-capture collection are spread
+// across shards and missing classes fall back to a per-test estimate. Every
+// test class that shares a PostgreSQL Testcontainers collection is kept in one
+// shard, so splitting the suite never starts those container fixtures
+// concurrently across shards. Process-wide console capture is isolated by the
+// separate dotnet test processes each shard starts.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -26,7 +29,8 @@ export const TESTCONTAINERS_CLASSES = [
   'Quaestura.Tests.Database.TargetPreparationTests',
 ];
 const USAGE = 'usage: run_unit_test_shard.mjs --shard <n> --shards <count> '
-  + '--results-directory <dir> [--configuration Release]';
+  + '--results-directory <dir> [--configuration Release] [--weights <file>]';
+const FALLBACK_WEIGHT_PER_TEST = 500;
 
 function compareKeys(left, right) {
   return left < right ? -1 : left > right ? 1 : 0;
@@ -58,7 +62,39 @@ export function parseDiscoveredClasses(output) {
   return counts;
 }
 
-export function assignShards(classCounts, shardCount, groupedClasses = TESTCONTAINERS_CLASSES) {
+export function validateWeights(weights, source = 'weights') {
+  if (!weights || typeof weights !== 'object' || Array.isArray(weights)
+      || !weights.classes || typeof weights.classes !== 'object' || Array.isArray(weights.classes)) {
+    throw new Error(`Invalid weights file: ${source}.`);
+  }
+  const table = {};
+  for (const [className, value] of Object.entries(weights.classes)) {
+    if (typeof className !== 'string' || className.length === 0
+        || typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
+      throw new Error(`Invalid class weight in ${source}.`);
+    }
+    table[className] = value;
+  }
+  return table;
+}
+
+export function loadWeights(file) {
+  let parsed;
+  try {
+    parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch {
+    throw new Error(`Could not read or parse weights file: ${file}.`);
+  }
+  validateWeights(parsed, file);
+  return parsed;
+}
+
+export function assignShards(
+  classCounts,
+  shardCount,
+  groupedClasses = TESTCONTAINERS_CLASSES,
+  weights = null,
+) {
   if (!Number.isInteger(shardCount) || shardCount < 1) {
     throw new Error('Shard count must be a positive integer.');
   }
@@ -79,6 +115,14 @@ export function assignShards(classCounts, shardCount, groupedClasses = TESTCONTA
       throw new Error(`Discovered count for ${className} must be a positive integer.`);
     }
   }
+  const weightTable = weights === null || weights === undefined
+    ? null
+    : validateWeights(weights, 'shard weights');
+  const weightFor = (className) => (weightTable === null
+    ? 1
+    : (Object.hasOwn(weightTable, className)
+      ? weightTable[className]
+      : classCounts.get(className) * FALLBACK_WEIGHT_PER_TEST));
   const groupedSet = new Set(grouped);
   const units = [];
   if (grouped.length > 0) {
@@ -86,24 +130,32 @@ export function assignShards(classCounts, shardCount, groupedClasses = TESTCONTA
       key: 'group:testcontainers',
       classes: grouped,
       testCount: grouped.reduce((sum, className) => sum + classCounts.get(className), 0),
+      weight: grouped.reduce((sum, className) => sum
+        + (weightTable === null ? classCounts.get(className) : weightFor(className)), 0),
     });
   }
   for (const [className, count] of classCounts) {
     if (!groupedSet.has(className)) {
-      units.push({ key: className, classes: [className], testCount: count });
+      units.push({
+        key: className,
+        classes: [className],
+        testCount: count,
+        weight: weightTable === null ? count : weightFor(className),
+      });
     }
   }
   const ordered = [...units].sort((left, right) =>
-    right.testCount - left.testCount || compareKeys(left.key, right.key));
-  const shards = Array.from({ length: shardCount }, () => ({ classes: {}, testCount: 0 }));
+    right.weight - left.weight || compareKeys(left.key, right.key));
+  const shards = Array.from({ length: shardCount }, () => ({ classes: {}, testCount: 0, weight: 0 }));
   for (const unit of ordered) {
     let target = 0;
     for (let index = 1; index < shardCount; index += 1) {
-      if (shards[index].testCount < shards[target].testCount) {
+      if (shards[index].weight < shards[target].weight) {
         target = index;
       }
     }
     const shard = shards[target];
+    shard.weight += unit.weight;
     for (const className of unit.classes) {
       shard.classes[className] = classCounts.get(className);
       shard.testCount += classCounts.get(className);
@@ -164,7 +216,9 @@ function discoverTests(configuration) {
 }
 
 function parseArguments(argv) {
-  const options = { shard: null, shards: 2, configuration: 'Release', resultsDirectory: 'reports' };
+  const options = {
+    shard: null, shards: 6, configuration: 'Release', resultsDirectory: 'reports', weights: null,
+  };
   for (let index = 0; index < argv.length; index += 1) {
     const argument = argv[index];
     const value = argv[index + 1];
@@ -179,6 +233,9 @@ function parseArguments(argv) {
       index += 1;
     } else if (argument === '--results-directory' && value !== undefined) {
       options.resultsDirectory = value;
+      index += 1;
+    } else if (argument === '--weights' && value !== undefined) {
+      options.weights = value;
       index += 1;
     } else {
       throw new Error(USAGE);
@@ -209,7 +266,8 @@ async function main(argv) {
 
   const discovered = await discoverTests(options.configuration);
   const discoveredTotal = [...discovered.values()].reduce((left, right) => left + right, 0);
-  const assignments = assignShards(discovered, options.shards);
+  const weights = options.weights === null ? null : loadWeights(path.resolve(options.weights));
+  const assignments = assignShards(discovered, options.shards, TESTCONTAINERS_CLASSES, weights);
   const assigned = assignments[options.shard - 1];
   const manifest = {
     shard: options.shard,
@@ -226,7 +284,8 @@ async function main(argv) {
   );
   const classes = Object.keys(assigned.classes).sort(compareKeys);
   console.log(`Shard ${options.shard}/${options.shards} plan `
-    + `(discovered ${discoveredTotal} tests): ${classes.length} classes, ${assigned.testCount} tests`);
+    + `(discovered ${discoveredTotal} tests): ${classes.length} classes, ${assigned.testCount} tests`
+    + (weights === null ? '' : `, weighted ${Math.round(assigned.weight)}ms`));
 
   const args = [
     'test', PROJECT,

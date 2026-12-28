@@ -160,14 +160,14 @@ jobs:
           merge-multiple: true
 
       # Fails closed unless all shards produced passing TRX output whose
-      # classes do not overlap and whose counts add up to the full 585-test
+      # classes do not overlap and whose counts add up to the full 586-test
       # baseline, with only the known opt-in browser fixture test skipped.
       - name: Verify every discovered test ran exactly once
         if: always()
         run: >-
           node .github/scripts/verify_unit_test_shards.mjs reports
           --shards 4
-          --expected-total 585
+          --expected-total 586
 
       - name: Upload combined test results
         if: always()

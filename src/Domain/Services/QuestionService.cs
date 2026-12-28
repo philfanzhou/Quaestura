@@ -278,8 +278,9 @@ public class QuestionService : IQuestionService
     public async Task<List<QuestionWithContent>> GetByIdsAsync(List<Guid> ids)
     {
         if (ids.Count == 0) return [];
+        var distinctIds = ids.Distinct().ToArray();
         return await (from question in _dbContext.Questions.AsNoTracking()
-                      where ids.Contains(question.Id)
+                      where distinctIds.Contains(question.Id)
                       join detail in _dbContext.QuestionContents.AsNoTracking()
                           on question.Id equals detail.QuestionId into details
                       from detail in details.DefaultIfEmpty()

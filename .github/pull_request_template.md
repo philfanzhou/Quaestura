@@ -1,4 +1,4 @@
-> 正文一律用中文填写。标题使用英文 conventional commit 格式（`feat:` / `fix:` / `docs:` …）。
+> 标题和正文用中文。标题保留 Conventional Commits 类型前缀，例如 `fix: 修复输入校验`。
 
 ## 概述
 
@@ -20,7 +20,7 @@ Closes #
 - **PostgreSQL schema、migration 与数据：**
 - **对象存储、配置与 Consul 键：**
 - **管理端、容器与部署：**
-- **英文文档：**
+- **中文文档：**
 
 没有影响的项目写“无”。
 
@@ -40,5 +40,5 @@ Closes #
 - [ ] `cd frontend && npm ci && npm run build` 通过
 - [ ] 涉及 schema 时，migration 已生成并审阅
 - [ ] 涉及容器或部署时，镜像构建与启动验证通过
-- [ ] 行为、配置或用法变化时，英文文档已同步
+- [ ] 行为、配置或用法变化时，中文文档已同步
 - [ ] 不包含密钥、连接字符串、凭据、token 或私有数据

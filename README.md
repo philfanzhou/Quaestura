@@ -79,7 +79,7 @@ Supply credentials through environment variables or Consul KV, never through com
 
 ## Documentation
 
-Start with [the documentation index](docs/README.md), [the API specification](docs/overview/ApiSpec.md), and [deployment](docs/development/Deployment.md). Some documents inherited from the Ruoyu.Study monorepo are still in Chinese; their translation is tracked in [#3](https://github.com/philfanzhou/Quaestura/issues/3).
+请查阅[文档索引](docs/README.md)、[API 规格](docs/overview/ApiSpec.md)和[部署指南](docs/development/Deployment.md)。
 
 Contributions should follow [CONTRIBUTING.md](CONTRIBUTING.md), and vulnerabilities should be reported through [SECURITY.md](SECURITY.md).
 
